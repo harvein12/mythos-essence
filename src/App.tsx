@@ -20,6 +20,7 @@ import {
   Palette,
   DollarSign,
   Tag,
+  RefreshCw,
 } from 'lucide-react'
 import { PERFUMES_INICIALES, type Perfume, type Presentacion } from './data/perfumes'
 
@@ -111,6 +112,7 @@ const TEMAS_DISPONIBLES: TemaVisual[] = [
 
 const WHATSAPP_NUMERO = '584142381017'
 const FIREBASE_BASE_URL = 'https://perfumesvip-3a1d1-default-rtdb.firebaseio.com/mythos_essence_v3'
+const DOLAR_BCV_API_URL = 'https://ve.dolarapi.com/v1/dolares/oficial'
 const ADMIN_PIN = '2026'
 
 const HERO_BG_DEFAULT =
@@ -208,6 +210,8 @@ export default function App() {
     return guardada ? Number(guardada) || 920 : 920
   })
   const [tasaInput, setTasaInput] = useState<string>(() => localStorage.getItem('mythos_tasa_bcv') || '920')
+  const [actualizandoTasa, setActualizandoTasa] = useState(false)
+  const [origenTasa, setOrigenTasa] = useState<'auto' | 'manual'>('auto')
 
   const [temaId, setTemaId] = useState<string>(
     () => localStorage.getItem('mythos_tema_id') || 'mystic-indigo-champagne',
@@ -255,6 +259,55 @@ export default function App() {
   const [formPrecioBotella, setFormPrecioBotella] = useState('')
   const [formOfertaBotella, setFormOfertaBotella] = useState('')
   const [guardandoAdmin, setGuardandoAdmin] = useState(false)
+
+  const mostrarToast = (msg: string) => {
+    setToast(msg)
+    setTimeout(() => setToast(''), 2500)
+  }
+
+  const sincronizarConfigGlobal = async (nuevaTasa: number, nuevoTema: string, nuevoFondo: string) => {
+    localStorage.setItem('mythos_tasa_bcv', String(nuevaTasa))
+    localStorage.setItem('mythos_tema_id', nuevoTema)
+    localStorage.setItem('mythos_hero_bg', nuevoFondo)
+    try {
+      await fetch(`${FIREBASE_BASE_URL}/config.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tasaBcv: nuevaTasa,
+          temaId: nuevoTema,
+          heroBgUrl: nuevoFondo,
+        }),
+      })
+    } catch {
+      // Silencioso
+    }
+  }
+
+  const consultarTasaBcvAutomatica = async (notificar = false) => {
+    setActualizandoTasa(true)
+    try {
+      const resp = await fetch(DOLAR_BCV_API_URL)
+      if (!resp.ok) throw new Error('Error en API BCV')
+      const json = await resp.json()
+      const valor = Number(json?.promedio ?? json?.venta ?? json?.compra)
+      if (valor && Number.isFinite(valor) && valor > 0) {
+        setTasaBcv(valor)
+        setTasaInput(String(valor))
+        setOrigenTasa('auto')
+        localStorage.setItem('mythos_tasa_bcv', String(valor))
+        if (notificar) {
+          mostrarToast(`Tasa BCV actualizada: Bs. ${valor.toFixed(2)}`)
+        }
+      }
+    } catch {
+      if (notificar) {
+        mostrarToast('No se pudo consultar la API; usando última tasa guardada')
+      }
+    } finally {
+      setActualizandoTasa(false)
+    }
+  }
 
   useEffect(() => {
     fetch(`${FIREBASE_BASE_URL}/catalogo.json`)
@@ -305,31 +358,10 @@ export default function App() {
       .catch(() => {
         // Usa configuración local
       })
-  }, [])
-
-  const mostrarToast = (msg: string) => {
-    setToast(msg)
-    setTimeout(() => setToast(''), 2500)
-  }
-
-  const sincronizarConfigGlobal = async (nuevaTasa: number, nuevoTema: string, nuevoFondo: string) => {
-    localStorage.setItem('mythos_tasa_bcv', String(nuevaTasa))
-    localStorage.setItem('mythos_tema_id', nuevoTema)
-    localStorage.setItem('mythos_hero_bg', nuevoFondo)
-    try {
-      await fetch(`${FIREBASE_BASE_URL}/config.json`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tasaBcv: nuevaTasa,
-          temaId: nuevoTema,
-          heroBgUrl: nuevoFondo,
-        }),
+      .finally(() => {
+        consultarTasaBcvAutomatica(false)
       })
-    } catch {
-      // Silencioso
-    }
-  }
+  }, [])
 
   const sincronizarCatalogo = async (nuevoCatalogo: PerfumeExtendido[]) => {
     const limpio = nuevoCatalogo.map((item, idx) => normalizarPerfume(item, idx))
@@ -346,12 +378,13 @@ export default function App() {
     }
   }
 
-  const guardarTasaBcv = async () => {
+  const guardarTasaBcvManual = async () => {
     const val = Number(tasaInput)
     if (!val || val <= 0) return
     setTasaBcv(val)
+    setOrigenTasa('manual')
     await sincronizarConfigGlobal(val, temaId, heroBgUrl)
-    mostrarToast(`Tasa BCV actualizada a Bs. ${val.toFixed(2)}`)
+    mostrarToast(`Tasa manual guardada: Bs. ${val.toFixed(2)}`)
   }
 
   const cambiarTemaVisual = async (nuevoId: string) => {
@@ -615,7 +648,6 @@ export default function App() {
         </div>
       )}
 
-      {/* BARRA SUPERIOR ADMIN */}
       {esAdmin && (
         <div style={{ backgroundColor: tema.accent, color: tema.bg }} className="px-4 py-2 text-xs font-bold">
           <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
@@ -650,7 +682,6 @@ export default function App() {
         </div>
       )}
 
-      {/* NAVBAR */}
       <header
         style={{ backgroundColor: `${tema.bg}D9` }}
         className="sticky top-0 z-40 backdrop-blur-md border-b border-white/10"
@@ -725,7 +756,6 @@ export default function App() {
         )}
       </header>
 
-      {/* HERO MINIMALISTA CON FONDO DE ESTUDIO LIMPIO (SIN ESTRELLAS NI UNIVERSO) */}
       <section className="relative overflow-hidden border-b border-white/10">
         <div className="absolute inset-0 pointer-events-none">
           <img
@@ -813,12 +843,11 @@ export default function App() {
         </div>
       </section>
 
-      {/* CATÁLOGO */}
       <section id="catalogo" className="max-w-6xl mx-auto px-3 sm:px-4 py-12">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
           <div>
             <p style={{ color: tema.accent }} className="text-[11px] uppercase tracking-[0.25em]">
-              Colección Disponible · Tasa BCV: Bs. {tasaBcv.toFixed(2)}
+              Colección Disponible · BCV Auto: Bs. {tasaBcv.toFixed(2)}
             </p>
             <h2 className="text-3xl sm:text-4xl font-medium mt-1">Catálogo de Fragancias</h2>
           </div>
@@ -1021,7 +1050,6 @@ export default function App() {
         )}
       </section>
 
-      {/* FAMILIAS OLFATIVAS */}
       <section id="familias" style={{ backgroundColor: tema.surface }} className="border-t border-white/10 py-14 px-4">
         <div className="max-w-6xl mx-auto">
           <p style={{ color: tema.accent }} className="text-[11px] uppercase tracking-[0.25em]">
@@ -1054,7 +1082,6 @@ export default function App() {
         </div>
       </section>
 
-      {/* PIRÁMIDE OLFATIVA */}
       <section className="max-w-5xl mx-auto px-4 py-14">
         <div className="text-center max-w-xl mx-auto mb-8">
           <p style={{ color: tema.accent }} className="text-[11px] uppercase tracking-[0.25em]">
@@ -1103,7 +1130,6 @@ export default function App() {
         </div>
       </section>
 
-      {/* FAQ */}
       <section id="faq" style={{ backgroundColor: tema.surface }} className="border-t border-white/10 py-14 px-4">
         <div className="max-w-3xl mx-auto">
           <p style={{ color: tema.accent }} className="text-[11px] uppercase tracking-[0.25em]">
@@ -1137,7 +1163,6 @@ export default function App() {
         </div>
       </section>
 
-      {/* FOOTER */}
       <footer style={{ color: tema.muted }} className="border-t border-white/10 py-10 px-4 text-center text-xs">
         <p style={{ color: tema.text }} className="tracking-[0.28em] uppercase font-semibold">
           MYTHOS <span style={{ color: tema.accent }}>ESSENCE</span>
@@ -1145,7 +1170,6 @@ export default function App() {
         <p className="mt-2">Caracas, Venezuela · Fragancias 100% Originales & Decants</p>
       </footer>
 
-      {/* MENÚ LATERAL IZQUIERDO */}
       {menuAbierto && (
         <div className="fixed inset-0 z-50 flex bg-black/70 backdrop-blur-sm">
           <div style={{ backgroundColor: tema.card }} className="w-72 border-r border-white/10 p-6 flex flex-col justify-between">
@@ -1187,7 +1211,6 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL CÓDIGO DE ADMINISTRADOR */}
       {pinModalAbierto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <form
@@ -1243,7 +1266,6 @@ export default function App() {
         </div>
       )}
 
-      {/* DRAWER BOLSA DE PEDIDO */}
       {bolsaAbierta && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
           <div className="flex-1" onClick={() => setBolsaAbierta(false)} />
@@ -1332,7 +1354,6 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL FICHA DETALLADA */}
       {perfumeDetalle && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div style={{ backgroundColor: tema.card }} className="border border-white/15 max-w-2xl w-full max-h-[90vh] overflow-y-auto grid md:grid-cols-2 relative">
@@ -1450,7 +1471,6 @@ export default function App() {
         </div>
       )}
 
-      {/* PANEL ADMINISTRADOR COMPLETO */}
       {panelAdminAbierto && esAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div style={{ backgroundColor: tema.card }} className="border border-white/15 max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-6">
@@ -1460,7 +1480,7 @@ export default function App() {
                   {editandoId ? 'Editar Perfume' : 'Panel de Administrador'}
                 </h2>
                 <p style={{ color: tema.muted }} className="text-xs">
-                  Configura tasa BCV, paleta de colores y catálogo de perfumes.
+                  Tasa BCV automática, paleta de colores y catálogo de perfumes.
                 </p>
               </div>
               <button
@@ -1475,10 +1495,21 @@ export default function App() {
               </button>
             </div>
 
-            <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2 text-xs">
-              <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                <DollarSign size={14} /> Tasa BCV del Día (Bs. por $1 USD)
-              </label>
+            <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                  <DollarSign size={14} /> Tasa BCV ({origenTasa === 'auto' ? 'Automática' : 'Manual'})
+                </label>
+                <button
+                  type="button"
+                  onClick={() => consultarTasaBcvAutomatica(true)}
+                  disabled={actualizandoTasa}
+                  className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider font-bold text-white/80 hover:text-white"
+                >
+                  <RefreshCw size={12} className={actualizandoTasa ? 'animate-spin' : ''} />
+                  {actualizandoTasa ? 'Consultando...' : 'Sincronizar BCV'}
+                </button>
+              </div>
               <div className="flex gap-2">
                 <input
                   type="number"
@@ -1490,11 +1521,11 @@ export default function App() {
                 />
                 <button
                   type="button"
-                  onClick={guardarTasaBcv}
+                  onClick={guardarTasaBcvManual}
                   style={{ backgroundColor: tema.accent, color: tema.bg }}
                   className="px-4 font-extrabold uppercase tracking-wider"
                 >
-                  Actualizar Tasa
+                  Guardar Manual
                 </button>
               </div>
             </div>
