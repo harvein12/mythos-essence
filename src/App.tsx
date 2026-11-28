@@ -10,9 +10,13 @@ import {
   Sparkles,
   ChevronDown,
   Send,
-  Link as LinkIcon,
+  Lock,
+  Unlock,
   SlidersHorizontal,
   Check,
+  Image as ImageIcon,
+  Pencil,
+  ShieldCheck,
 } from 'lucide-react'
 import { PERFUMES_INICIALES, type Perfume, type Presentacion } from './data/perfumes'
 
@@ -24,7 +28,11 @@ interface ItemBolsa {
 }
 
 const WHATSAPP_NUMERO = '584142381017'
-const FIREBASE_CATALOGO_URL = 'https://perfumesvip-3a1d1-default-rtdb.firebaseio.com/mythos_catalogo.json'
+const FIREBASE_CATALOGO_URL = 'https://perfumesvip-3a1d1-default-rtdb.firebaseio.com/mythos_essence_v2.json'
+const ADMIN_PIN = '2026'
+
+const HERO_BG_DEFAULT =
+  'https://images.unsplash.com/photo-1615634260167-c8cdede054de?auto=format&fit=crop&w=1600&q=80'
 
 const FAMILIAS: { nombre: Perfume['familia']; desc: string; notas: string }[] = [
   { nombre: 'Cítrica', desc: 'Frescura luminosa y limpia', notas: 'Bergamota · Mandarina · Neroli' },
@@ -53,11 +61,54 @@ const FAQS = [
   },
 ]
 
+// Garantiza que ningún perfume incompleto rompa la interfaz
+function normalizarPerfume(raw: Partial<Perfume>, idx: number): Perfume {
+  const presentacionesSeguras: Presentacion[] =
+    Array.isArray(raw.presentaciones) && raw.presentaciones.length > 0
+      ? raw.presentaciones.map((pr) => ({
+          ml: String(pr?.ml || '5 ML'),
+          precio: Number(pr?.precio) || 5,
+          disponible: pr?.disponible ?? true,
+        }))
+      : [{ ml: '5 ML', precio: 5, disponible: true }]
+
+  return {
+    id: String(raw.id || `perfume-${idx}-${Date.now()}`),
+    marca: String(raw.marca || 'NICHO').toUpperCase(),
+    nombre: String(raw.nombre || 'Fragancia Exclusiva'),
+    familia: (['Cítrica', 'Floral', 'Amaderada', 'Aromática', 'Dulce'].includes(String(raw.familia))
+      ? raw.familia
+      : 'Amaderada') as Perfume['familia'],
+    genero: (['Hombre', 'Mujer', 'Unisex'].includes(String(raw.genero))
+      ? raw.genero
+      : 'Unisex') as Perfume['genero'],
+    imagenUrl: String(
+      raw.imagenUrl || 'https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=800&q=80',
+    ),
+    subtituloNotas: String(raw.subtituloNotas || 'Notas seleccionadas · Alta fijación'),
+    descripcion: String(
+      raw.descripcion || 'Fragancia original disponible en decants de 5 ML, 10 ML y presentación sellada.',
+    ),
+    notasSalida: Array.isArray(raw.notasSalida) && raw.notasSalida.length > 0 ? raw.notasSalida : ['Notas Frescas'],
+    notasCorazon:
+      Array.isArray(raw.notasCorazon) && raw.notasCorazon.length > 0 ? raw.notasCorazon : ['Acorde Aromático'],
+    notasFondo: Array.isArray(raw.notasFondo) && raw.notasFondo.length > 0 ? raw.notasFondo : ['Ámbar', 'Maderas'],
+    intensidad: Number(raw.intensidad) || 4,
+    duracionHoras: String(raw.duracionHoras || '8-10 horas'),
+    presentaciones: presentacionesSeguras,
+    destacado: Boolean(raw.destacado),
+  }
+}
+
 export default function App() {
   const [catalogo, setCatalogo] = useState<Perfume[]>(PERFUMES_INICIALES)
   const [busqueda, setBusqueda] = useState('')
   const [familiaActiva, setFamiliaActiva] = useState<string>('Todas')
   const [generoActivo, setGeneroActivo] = useState<string>('Todos')
+
+  const [heroBgUrl, setHeroBgUrl] = useState<string>(
+    () => localStorage.getItem('mythos_hero_bg') || HERO_BG_DEFAULT,
+  )
 
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [bolsaAbierta, setBolsaAbierta] = useState(false)
@@ -71,16 +122,25 @@ export default function App() {
   const [bolsa, setBolsa] = useState<ItemBolsa[]>([])
   const [toast, setToast] = useState('')
 
-  const [adminAbierto, setAdminAbierto] = useState(false)
-  const [nuevoMarca, setNuevoMarca] = useState('')
-  const [nuevoNombre, setNuevoNombre] = useState('')
-  const [nuevoFamilia, setNuevoFamilia] = useState<Perfume['familia']>('Amaderada')
-  const [nuevoGenero, setNuevoGenero] = useState<Perfume['genero']>('Unisex')
-  const [nuevoImagenUrl, setNuevoImagenUrl] = useState('')
-  const [nuevoSubtitulo, setNuevoSubtitulo] = useState('')
-  const [nuevoPrecio5, setNuevoPrecio5] = useState('5')
-  const [nuevoPrecio10, setNuevoPrecio10] = useState('9')
-  const [nuevoPrecioBotella, setNuevoPrecioBotella] = useState('')
+  // Acceso a Administrador con código
+  const [pinModalAbierto, setPinModalAbierto] = useState(false)
+  const [pinInput, setPinInput] = useState('')
+  const [pinError, setPinError] = useState('')
+  const [esAdmin, setEsAdmin] = useState(false)
+  const [panelAdminAbierto, setPanelAdminAbierto] = useState(false)
+
+  // Formulario de crear / editar perfume
+  const [editandoId, setEditandoId] = useState<string | null>(null)
+  const [formMarca, setFormMarca] = useState('')
+  const [formNombre, setFormNombre] = useState('')
+  const [formFamilia, setFormFamilia] = useState<Perfume['familia']>('Amaderada')
+  const [formGenero, setFormGenero] = useState<Perfume['genero']>('Unisex')
+  const [formImagenUrl, setFormImagenUrl] = useState('')
+  const [formSubtitulo, setFormSubtitulo] = useState('')
+  const [formDescripcion, setFormDescripcion] = useState('')
+  const [formPrecio5, setFormPrecio5] = useState('5')
+  const [formPrecio10, setFormPrecio10] = useState('9')
+  const [formPrecioBotella, setFormPrecioBotella] = useState('')
   const [guardandoAdmin, setGuardandoAdmin] = useState(false)
 
   useEffect(() => {
@@ -88,15 +148,26 @@ export default function App() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setCatalogo(data)
+          setCatalogo(data.filter(Boolean).map((item, idx) => normalizarPerfume(item, idx)))
         } else if (data && typeof data === 'object') {
-          const lista = Object.values(data) as Perfume[]
-          if (lista.length > 0) setCatalogo(lista)
+          const lista = Object.values(data).filter(Boolean) as Partial<Perfume>[]
+          if (lista.length > 0) {
+            setCatalogo(lista.map((item, idx) => normalizarPerfume(item, idx)))
+          }
         }
       })
       .catch(() => {
-        const local = localStorage.getItem('mythos_catalogo_v1')
-        if (local) setCatalogo(JSON.parse(local))
+        try {
+          const local = localStorage.getItem('mythos_catalogo_v2')
+          if (local) {
+            const parsed = JSON.parse(local)
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setCatalogo(parsed.map((item, idx) => normalizarPerfume(item, idx)))
+            }
+          }
+        } catch {
+          // Ignorar error de lectura local
+        }
       })
   }, [])
 
@@ -105,13 +176,168 @@ export default function App() {
     setTimeout(() => setToast(''), 2500)
   }
 
+  const sincronizarCatalogo = async (nuevoCatalogo: Perfume[]) => {
+    const limpio = nuevoCatalogo.map((item, idx) => normalizarPerfume(item, idx))
+    setCatalogo(limpio)
+    localStorage.setItem('mythos_catalogo_v2', JSON.stringify(limpio))
+    try {
+      await fetch(FIREBASE_CATALOGO_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(limpio),
+      })
+    } catch {
+      // Mantiene respaldo local
+    }
+  }
+
+  const abrirAccesoAdmin = () => {
+    setMenuAbierto(false)
+    if (esAdmin) {
+      setPanelAdminAbierto(true)
+      return
+    }
+    setPinInput('')
+    setPinError('')
+    setPinModalAbierto(true)
+  }
+
+  const verificarPin = (e: FormEvent) => {
+    e.preventDefault()
+    if (pinInput.trim() === ADMIN_PIN) {
+      setEsAdmin(true)
+      setPinModalAbierto(false)
+      setPanelAdminAbierto(true)
+      setPinInput('')
+      setPinError('')
+      mostrarToast('Modo Administrador habilitado')
+    } else {
+      setPinError('Código incorrecto')
+    }
+  }
+
+  const limpiarFormularioAdmin = () => {
+    setEditandoId(null)
+    setFormMarca('')
+    setFormNombre('')
+    setFormFamilia('Amaderada')
+    setFormGenero('Unisex')
+    setFormImagenUrl('')
+    setFormSubtitulo('')
+    setFormDescripcion('')
+    setFormPrecio5('5')
+    setFormPrecio10('9')
+    setFormPrecioBotella('')
+  }
+
+  const iniciarEdicionPerfume = (p: Perfume) => {
+    setEditandoId(p.id)
+    setFormMarca(p.marca)
+    setFormNombre(p.nombre)
+    setFormFamilia(p.familia)
+    setFormGenero(p.genero)
+    setFormImagenUrl(p.imagenUrl)
+    setFormSubtitulo(p.subtituloNotas)
+    setFormDescripcion(p.descripcion)
+
+    const p5 = p.presentaciones.find((x) => x.ml.includes('5'))
+    const p10 = p.presentaciones.find((x) => x.ml.includes('10 ') || x.ml === '10 ML')
+    const pBot = p.presentaciones.find(
+      (x) => x.ml.toLowerCase().includes('sellado') || x.ml.includes('60') || x.ml.includes('100'),
+    )
+
+    setFormPrecio5(p5 ? String(p5.precio) : '')
+    setFormPrecio10(p10 ? String(p10.precio) : '')
+    setFormPrecioBotella(pBot ? String(pBot.precio) : '')
+    setPanelAdminAbierto(true)
+  }
+
+  const guardarPerfumeAdmin = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!formNombre.trim() || !formImagenUrl.trim()) return
+
+    const presentaciones: Presentacion[] = []
+    if (Number(formPrecio5) > 0) presentaciones.push({ ml: '5 ML', precio: Number(formPrecio5), disponible: true })
+    if (Number(formPrecio10) > 0) presentaciones.push({ ml: '10 ML', precio: Number(formPrecio10), disponible: true })
+    if (Number(formPrecioBotella) > 0)
+      presentaciones.push({ ml: '100 ML Sellado', precio: Number(formPrecioBotella), disponible: true })
+
+    const notasParsed = formSubtitulo
+      .split('·')
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    setGuardandoAdmin(true)
+
+    if (editandoId) {
+      const actualizado = catalogo.map((item) =>
+        item.id === editandoId
+          ? {
+              ...item,
+              marca: formMarca.trim().toUpperCase() || item.marca,
+              nombre: formNombre.trim(),
+              familia: formFamilia,
+              genero: formGenero,
+              imagenUrl: formImagenUrl.trim(),
+              subtituloNotas: formSubtitulo.trim() || item.subtituloNotas,
+              descripcion: formDescripcion.trim() || item.descripcion,
+              notasSalida: notasParsed.length > 0 ? notasParsed : item.notasSalida,
+              presentaciones: presentaciones.length > 0 ? presentaciones : item.presentaciones,
+            }
+          : item,
+      )
+      await sincronizarCatalogo(actualizado)
+      mostrarToast('Perfume actualizado')
+    } else {
+      const nuevo: Perfume = {
+        id: `${formNombre.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}`,
+        marca: formMarca.trim().toUpperCase() || 'NICHO',
+        nombre: formNombre.trim(),
+        familia: formFamilia,
+        genero: formGenero,
+        imagenUrl: formImagenUrl.trim(),
+        subtituloNotas: formSubtitulo.trim() || 'Notas seleccionadas · Alta fijación',
+        descripcion:
+          formDescripcion.trim() ||
+          `Fragancia ${formFamilia.toLowerCase()} de proyección envolvente disponible en decants y presentación completa.`,
+        notasSalida: notasParsed.length > 0 ? notasParsed.slice(0, 2) : ['Notas Frescas', 'Especias'],
+        notasCorazon: ['Acorde Aromático', 'Esencia Pura'],
+        notasFondo: ['Ámbar', 'Almizcle', 'Maderas Nobles'],
+        intensidad: 4,
+        duracionHoras: '8-10 horas',
+        presentaciones: presentaciones.length > 0 ? presentaciones : [{ ml: '5 ML', precio: 5, disponible: true }],
+      }
+      await sincronizarCatalogo([nuevo, ...catalogo])
+      mostrarToast('Perfume publicado en el catálogo')
+    }
+
+    setGuardandoAdmin(false)
+    limpiarFormularioAdmin()
+  }
+
+  const eliminarPerfume = async (p: Perfume) => {
+    if (!window.confirm(`¿Eliminar "${p.marca} - ${p.nombre}" del catálogo?`)) return
+    const actualizado = catalogo.filter((item) => item.id !== p.id)
+    await sincronizarCatalogo(actualizado)
+    if (editandoId === p.id) limpiarFormularioAdmin()
+    mostrarToast('Perfume eliminado')
+  }
+
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     return catalogo.filter((p) => {
       if (familiaActiva !== 'Todas' && p.familia !== familiaActiva) return false
       if (generoActivo !== 'Todos' && p.genero !== generoActivo) return false
       if (!q) return true
-      return [p.nombre, p.marca, p.subtituloNotas, p.familia, ...p.notasSalida, ...p.notasCorazon, ...p.notasFondo]
+      return [
+        p.nombre,
+        p.marca,
+        p.subtituloNotas,
+        p.familia,
+        ...(p.notasSalida || []),
+        ...(p.notasCorazon || []),
+        ...(p.notasFondo || []),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q)
@@ -166,81 +392,19 @@ export default function App() {
   }
 
   const abrirDetalle = (p: Perfume) => {
-    setPerfumeDetalle(p)
-    setPresSeleccionada(p.presentaciones[0] ?? null)
+    const seguro = normalizarPerfume(p, 0)
+    setPerfumeDetalle(seguro)
+    setPresSeleccionada(seguro.presentaciones[0] ?? null)
   }
 
-  const guardarNuevoPerfumeUrl = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!nuevoNombre.trim() || !nuevoImagenUrl.trim()) return
-
-    const presentaciones: Presentacion[] = []
-    if (Number(nuevoPrecio5) > 0) presentaciones.push({ ml: '5 ML', precio: Number(nuevoPrecio5), disponible: true })
-    if (Number(nuevoPrecio10) > 0) presentaciones.push({ ml: '10 ML', precio: Number(nuevoPrecio10), disponible: true })
-    if (Number(nuevoPrecioBotella) > 0)
-      presentaciones.push({ ml: '100 ML Sellado', precio: Number(nuevoPrecioBotella), disponible: true })
-
-    const nuevo: Perfume = {
-      id: `${nuevoNombre.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}`,
-      marca: nuevoMarca.trim().toUpperCase() || 'NICHO',
-      nombre: nuevoNombre.trim(),
-      familia: nuevoFamilia,
-      genero: nuevoGenero,
-      imagenUrl: nuevoImagenUrl.trim(),
-      subtituloNotas: nuevoSubtitulo.trim() || 'Notas seleccionadas · Alta fijación',
-      descripcion: `Fragancia ${nuevoFamilia.toLowerCase()} de proyección envolvente disponible en decants y presentación completa.`,
-      notasSalida: nuevoSubtitulo
-        .split('·')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 2),
-      notasCorazon: ['Acorde Aromático', 'Esencia Pura'],
-      notasFondo: ['Ámbar', 'Almizcle', 'Maderas Nobles'],
-      intensidad: 4,
-      duracionHoras: '8-10 horas',
-      presentaciones: presentaciones.length > 0 ? presentaciones : [{ ml: '5 ML', precio: 5, disponible: true }],
-    }
-
-    const actualizado = [nuevo, ...catalogo]
-    setGuardandoAdmin(true)
-    setCatalogo(actualizado)
-    localStorage.setItem('mythos_catalogo_v1', JSON.stringify(actualizado))
-
-    try {
-      await fetch(FIREBASE_CATALOGO_URL, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(actualizado),
-      })
-    } catch {
-      // Ya quedó guardado localmente
-    }
-
-    setGuardandoAdmin(false)
-    setNuevoMarca('')
-    setNuevoNombre('')
-    setNuevoImagenUrl('')
-    setNuevoSubtitulo('')
-    setNuevoPrecioBotella('')
-    setAdminAbierto(false)
-    mostrarToast('Perfume añadido por URL al catálogo')
+  const actualizarFondoHero = (url: string) => {
+    const limpia = url.trim() || HERO_BG_DEFAULT
+    setHeroBgUrl(limpia)
+    localStorage.setItem('mythos_hero_bg', limpia)
+    mostrarToast('Fondo de portada actualizado')
   }
 
-  const eliminarPerfume = async (id: string) => {
-    const actualizado = catalogo.filter((p) => p.id !== id)
-    setCatalogo(actualizado)
-    localStorage.setItem('mythos_catalogo_v1', JSON.stringify(actualizado))
-    try {
-      await fetch(FIREBASE_CATALOGO_URL, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(actualizado),
-      })
-    } catch {
-      // Silencioso
-    }
-    mostrarToast('Perfume eliminado')
-  }
+  const perfumeHero = catalogo[0] ?? PERFUMES_INICIALES[0]
 
   return (
     <div className="min-h-screen bg-[#070B14] text-[#F4F1EA]">
@@ -251,10 +415,45 @@ export default function App() {
         </div>
       )}
 
+      {/* BARRA SUPERIOR ACTIVA SOLO CUANDO EL ADMIN INGRESA EL CÓDIGO */}
+      {esAdmin && (
+        <div className="bg-[#C9A66B] text-[#070B14] px-4 py-2 text-xs font-bold">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+              <ShieldCheck size={15} /> Modo Administrador Activo
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  limpiarFormularioAdmin()
+                  setPanelAdminAbierto(true)
+                }}
+                className="px-3 py-1 bg-[#070B14] text-[#C9A66B] uppercase tracking-wider text-[11px] font-extrabold"
+              >
+                + Gestionar Catálogo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEsAdmin(false)
+                  setPanelAdminAbierto(false)
+                  mostrarToast('Sesión de administrador cerrada')
+                }}
+                className="px-2.5 py-1 border border-[#070B14]/40 hover:bg-[#070B14]/10 uppercase tracking-wider text-[11px]"
+              >
+                Salir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* NAVBAR */}
       <header className="sticky top-0 z-40 bg-[#070B14]/85 backdrop-blur-md border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <button
+            type="button"
             onClick={() => setMenuAbierto(true)}
             aria-label="Abrir menú"
             className="p-2 text-[#F4F1EA] hover:text-[#C9A66B] transition-colors"
@@ -268,6 +467,7 @@ export default function App() {
 
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setBuscadorAbierto((v) => !v)}
               aria-label="Buscar"
               className="w-10 h-10 flex items-center justify-center border border-white/15 hover:border-[#C9A66B] text-[#F4F1EA] hover:text-[#C9A66B] transition-colors"
@@ -276,6 +476,7 @@ export default function App() {
             </button>
 
             <button
+              type="button"
               onClick={() => setBolsaAbierta(true)}
               aria-label="Bolsa de pedido"
               className="relative w-10 h-10 flex items-center justify-center border border-white/15 hover:border-[#C9A66B] text-[#F4F1EA] hover:text-[#C9A66B] transition-colors"
@@ -304,6 +505,7 @@ export default function App() {
               />
               {busqueda && (
                 <button
+                  type="button"
                   onClick={() => setBusqueda('')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
                 >
@@ -315,47 +517,79 @@ export default function App() {
         )}
       </header>
 
-      {/* HERO EDITORIAL */}
+      {/* HERO EDITORIAL CON SELLO DE AGUA, HALO ORBITAL DORADO Y FONDO ATMOSFÉRICO */}
       <section className="relative overflow-hidden border-b border-white/10">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,rgba(201,166,107,0.16),transparent_60%)] pointer-events-none" />
-        <div className="max-w-6xl mx-auto px-4 py-12 md:py-20 grid md:grid-cols-2 gap-10 items-center">
-          <div className="space-y-5">
-            <span className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.25em] text-[#C9A66B] font-semibold">
+        <div className="absolute inset-0 pointer-events-none">
+          <img
+            src={heroBgUrl}
+            alt=""
+            className="w-full h-full object-cover object-center opacity-25 scale-105 blur-[1px]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#070B14] via-[#070B14]/85 to-[#070B14]/50" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-transparent to-[#070B14]/75" />
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute inset-0 flex items-center justify-center overflow-hidden"
+        >
+          <span className="font-serif-editorial italic text-[9rem] sm:text-[15rem] lg:text-[20rem] tracking-[0.12em] text-[#C9A66B]/[0.05] whitespace-nowrap">
+            MYTHOS
+          </span>
+        </div>
+
+        <div className="relative max-w-6xl mx-auto px-4 py-14 md:py-24 grid md:grid-cols-2 gap-12 items-center">
+          <div className="space-y-5 z-10">
+            <span className="inline-flex items-center gap-2 px-3 py-1 bg-[#C9A66B]/10 border border-[#C9A66B]/30 text-[11px] uppercase tracking-[0.25em] text-[#C9A66B] font-semibold">
               <Sparkles size={13} /> Alta Perfumería & Decants Originales
             </span>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl leading-[1.08] font-medium text-[#F4F1EA]">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl leading-[1.08] font-medium text-[#F4F1EA] drop-shadow">
               El perfume como <span className="italic text-[#C9A66B]">firma personal</span> antes de decir una palabra.
             </h1>
-            <p className="text-sm sm:text-base text-[#A3ACBE] max-w-md leading-relaxed">
+            <p className="text-sm sm:text-base text-[#CBD2E0] max-w-md leading-relaxed">
               Explora fragancias árabes, diseñador y nicho en presentaciones de 5 ML, 10 ML y frascos sellados. Extraídos directamente de botellas originales.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <a
                 href="#catalogo"
-                className="px-6 py-3.5 bg-[#C9A66B] hover:bg-[#D8B87E] text-[#070B14] text-xs font-extrabold uppercase tracking-[0.2em] transition-colors"
+                className="px-6 py-3.5 bg-[#C9A66B] hover:bg-[#D8B87E] text-[#070B14] text-xs font-extrabold uppercase tracking-[0.2em] shadow-lg shadow-[#C9A66B]/20 transition-all"
               >
                 Explorar Catálogo
               </a>
               <a
                 href="#familias"
-                className="px-6 py-3.5 border border-white/20 hover:border-[#C9A66B] text-[#F4F1EA] text-xs font-bold uppercase tracking-[0.2em] transition-colors"
+                className="px-6 py-3.5 bg-[#070B14]/60 backdrop-blur-sm border border-white/25 hover:border-[#C9A66B] text-[#F4F1EA] text-xs font-bold uppercase tracking-[0.2em] transition-colors"
               >
                 Familias Olfativas
               </a>
             </div>
           </div>
 
-          <div className="relative flex justify-center">
-            <div className="w-64 sm:w-80 aspect-[4/5] relative overflow-hidden border border-[#C9A66B]/30 bg-[#0D1526] shadow-2xl animate-float">
-              <img
-                src={catalogo[0]?.imagenUrl}
-                alt={catalogo[0]?.nombre}
-                className="w-full h-full object-cover opacity-90"
-              />
-              <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-[#070B14] via-[#070B14]/80 to-transparent">
-                <p className="text-[10px] tracking-[0.22em] text-[#C9A66B] uppercase">{catalogo[0]?.marca}</p>
-                <p className="font-serif-editorial text-xl text-white">{catalogo[0]?.nombre}</p>
-              </div>
+          <div className="relative flex justify-center items-center py-4">
+            <div className="absolute w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-[radial-gradient(circle,rgba(201,166,107,0.32)_0%,rgba(30,58,138,0.14)_48%,transparent_72%)] blur-2xl pointer-events-none" />
+
+            <div className="absolute w-[310px] h-[310px] sm:w-[390px] sm:h-[390px] rounded-full border border-[#C9A66B]/25 animate-[spin_38s_linear_infinite] pointer-events-none">
+              <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-[#C9A66B]" />
+            </div>
+            <div className="absolute w-[350px] h-[350px] sm:w-[440px] sm:h-[440px] rounded-full border border-dashed border-white/10 animate-[spin_55s_linear_infinite_reverse] pointer-events-none" />
+
+            <div className="relative z-10">
+              <div className="absolute -inset-3 border border-[#C9A66B]/35 translate-x-2.5 translate-y-2.5 pointer-events-none" />
+              <button
+                type="button"
+                onClick={() => abrirDetalle(perfumeHero)}
+                className="w-64 sm:w-80 aspect-[4/5] relative overflow-hidden border border-[#C9A66B]/60 bg-[#0D1526] shadow-[0_25px_65px_rgba(0,0,0,0.9)] animate-float block text-left"
+              >
+                <img
+                  src={perfumeHero.imagenUrl}
+                  alt={perfumeHero.nombre}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-[#070B14] via-[#070B14]/85 to-transparent">
+                  <p className="text-[10px] tracking-[0.22em] text-[#C9A66B] uppercase font-bold">{perfumeHero.marca}</p>
+                  <p className="font-serif-editorial text-2xl text-white">{perfumeHero.nombre}</p>
+                </div>
+              </button>
             </div>
           </div>
         </div>
@@ -372,6 +606,7 @@ export default function App() {
           <div className="flex flex-wrap gap-2">
             {(['Todos', 'Hombre', 'Mujer', 'Unisex'] as const).map((g) => (
               <button
+                type="button"
                 key={g}
                 onClick={() => setGeneroActivo(g)}
                 className={`px-3 py-1.5 text-xs uppercase tracking-wider font-semibold border transition-colors ${
@@ -390,6 +625,7 @@ export default function App() {
           <SlidersHorizontal size={14} className="text-[#C9A66B] shrink-0 mr-1" />
           {['Todas', ...FAMILIAS.map((f) => f.nombre)].map((fam) => (
             <button
+              type="button"
               key={fam}
               onClick={() => setFamiliaActiva(fam)}
               className={`px-3.5 py-1.5 text-xs whitespace-nowrap tracking-wider uppercase transition-colors ${
@@ -407,6 +643,7 @@ export default function App() {
           <div className="py-16 text-center border border-white/10 bg-[#0B1120]">
             <p className="text-[#A3ACBE] text-sm">No encontramos fragancias con ese filtro.</p>
             <button
+              type="button"
               onClick={() => {
                 setBusqueda('')
                 setFamiliaActiva('Todas')
@@ -420,12 +657,33 @@ export default function App() {
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-white/10">
             {filtrados.map((p) => {
-              const presBase = p.presentaciones[0]
+              const presBase = p.presentaciones?.[0]
               return (
                 <article
                   key={p.id}
-                  className="group border-r border-b border-white/10 bg-[#090E1A] flex flex-col justify-between transition-colors hover:bg-[#0D1426]"
+                  className="group border-r border-b border-white/10 bg-[#090E1A] flex flex-col justify-between transition-colors hover:bg-[#0D1426] relative"
                 >
+                  {esAdmin && (
+                    <div className="absolute top-2.5 right-2.5 z-20 flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => iniciarEdicionPerfume(p)}
+                        title="Editar perfume"
+                        className="w-8 h-8 bg-[#070B14]/90 border border-[#C9A66B]/60 text-[#C9A66B] hover:bg-[#C9A66B] hover:text-[#070B14] flex items-center justify-center transition-colors"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => eliminarPerfume(p)}
+                        title="Eliminar perfume"
+                        className="w-8 h-8 bg-[#070B14]/90 border border-red-500/60 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  )}
+
                   <div>
                     <button
                       type="button"
@@ -464,7 +722,7 @@ export default function App() {
                         </div>
                       )}
 
-                      {p.presentaciones.length > 1 && (
+                      {(p.presentaciones?.length ?? 0) > 1 && (
                         <p className="text-[11px] text-[#7D879C] mt-1">
                           {p.presentaciones
                             .slice(1)
@@ -476,7 +734,7 @@ export default function App() {
                   </div>
 
                   <div className="p-3.5 sm:p-4 pt-0 flex gap-1.5">
-                    {p.presentaciones.slice(0, 2).map((pr) => (
+                    {(p.presentaciones || []).slice(0, 2).map((pr) => (
                       <button
                         key={pr.ml}
                         type="button"
@@ -503,6 +761,7 @@ export default function App() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {FAMILIAS.map((f) => (
               <button
+                type="button"
                 key={f.nombre}
                 onClick={() => {
                   setFamiliaActiva(f.nombre)
@@ -535,6 +794,7 @@ export default function App() {
             { id: 'fondo', label: 'Fondo', tiempo: '4 h – 12+ h' },
           ].map((tab) => (
             <button
+              type="button"
               key={tab.id}
               onClick={() => setFasePiramide(tab.id as 'salida' | 'corazon' | 'fondo')}
               className={`p-4 text-center transition-colors border-r last:border-r-0 border-white/10 ${
@@ -573,6 +833,7 @@ export default function App() {
             {FAQS.map((item, idx) => (
               <div key={idx} className="py-4">
                 <button
+                  type="button"
                   onClick={() => setFaqAbierto(faqAbierto === idx ? null : idx)}
                   className="w-full flex items-center justify-between text-left gap-4 py-1"
                 >
@@ -604,7 +865,7 @@ export default function App() {
             <div>
               <div className="flex items-center justify-between pb-6 border-b border-white/10">
                 <span className="tracking-[0.25em] text-xs font-bold uppercase text-[#C9A66B]">MYTHOS ESSENCE</span>
-                <button onClick={() => setMenuAbierto(false)} className="text-white/60 hover:text-white">
+                <button type="button" onClick={() => setMenuAbierto(false)} className="text-white/60 hover:text-white">
                   <X size={20} />
                 </button>
               </div>
@@ -623,17 +884,65 @@ export default function App() {
 
             <div className="pt-6 border-t border-white/10 space-y-3">
               <button
-                onClick={() => {
-                  setMenuAbierto(false)
-                  setAdminAbierto(true)
-                }}
-                className="w-full py-2.5 px-3 border border-[#C9A66B]/40 text-[#C9A66B] hover:bg-[#C9A66B] hover:text-[#070B14] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
+                type="button"
+                onClick={abrirAccesoAdmin}
+                className="w-full py-2.5 px-3 border border-[#C9A66B]/50 text-[#C9A66B] hover:bg-[#C9A66B] hover:text-[#070B14] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
               >
-                <LinkIcon size={14} /> Agregar Perfume por URL
+                {esAdmin ? <Unlock size={14} /> : <Lock size={14} />}
+                Acceso a Administrador
               </button>
             </div>
           </div>
           <div className="flex-1" onClick={() => setMenuAbierto(false)} />
+        </div>
+      )}
+
+      {/* MODAL CÓDIGO DE ADMINISTRADOR */}
+      {pinModalAbierto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <form
+            onSubmit={verificarPin}
+            className="bg-[#090E1A] border border-white/15 max-w-xs w-full p-6 space-y-4 text-center"
+          >
+            <div className="w-11 h-11 mx-auto border border-[#C9A66B]/40 flex items-center justify-center text-[#C9A66B]">
+              <Lock size={20} />
+            </div>
+            <div>
+              <h3 className="text-2xl font-medium">Acceso a Administrador</h3>
+              <p className="text-xs text-[#A3ACBE] mt-1">
+                Ingresa tu código para habilitar agregar, editar y eliminar perfumes.
+              </p>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={8}
+              autoFocus
+              placeholder="••••"
+              value={pinInput}
+              onChange={(e) => {
+                setPinInput(e.target.value)
+                setPinError('')
+              }}
+              className="w-full p-3 text-center tracking-[0.5em] text-lg font-bold bg-[#070B14] border border-white/20 focus:border-[#C9A66B] text-white outline-none"
+            />
+            {pinError && <p className="text-xs text-red-400 font-semibold">{pinError}</p>}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPinModalAbierto(false)}
+                className="flex-1 py-2.5 border border-white/15 text-xs uppercase tracking-wider text-[#A3ACBE]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2.5 bg-[#C9A66B] text-[#070B14] text-xs font-extrabold uppercase tracking-wider"
+              >
+                Entrar
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -644,7 +953,7 @@ export default function App() {
           <div className="w-full max-w-md bg-[#090E1A] border-l border-white/10 p-6 flex flex-col justify-between">
             <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <h2 className="text-xl font-medium">Tu Selección ({totalItemsBolsa})</h2>
-              <button onClick={() => setBolsaAbierta(false)} className="text-white/60 hover:text-white">
+              <button type="button" onClick={() => setBolsaAbierta(false)} className="text-white/60 hover:text-white">
                 <X size={22} />
               </button>
             </div>
@@ -669,16 +978,17 @@ export default function App() {
 
                       <div className="flex items-center justify-between mt-2.5">
                         <div className="inline-flex items-center border border-white/15">
-                          <button onClick={() => cambiarCantidadBolsa(item.key, -1)} className="p-1.5 hover:text-[#C9A66B]">
+                          <button type="button" onClick={() => cambiarCantidadBolsa(item.key, -1)} className="p-1.5 hover:text-[#C9A66B]">
                             <Minus size={12} />
                           </button>
                           <span className="px-2.5 text-xs font-bold">{item.cantidad}</span>
-                          <button onClick={() => cambiarCantidadBolsa(item.key, 1)} className="p-1.5 hover:text-[#C9A66B]">
+                          <button type="button" onClick={() => cambiarCantidadBolsa(item.key, 1)} className="p-1.5 hover:text-[#C9A66B]">
                             <Plus size={12} />
                           </button>
                         </div>
 
                         <button
+                          type="button"
                           onClick={() => cambiarCantidadBolsa(item.key, -item.cantidad)}
                           className="text-red-400 hover:text-red-300 p-1"
                         >
@@ -699,6 +1009,7 @@ export default function App() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={enviarPedidoWhatsApp}
                   className="w-full py-3.5 bg-[#C9A66B] hover:bg-[#D8B87E] text-[#070B14] font-extrabold text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-colors"
                 >
@@ -715,6 +1026,7 @@ export default function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div className="bg-[#090E1A] border border-white/15 max-w-2xl w-full max-h-[90vh] overflow-y-auto grid md:grid-cols-2 relative">
             <button
+              type="button"
               onClick={() => setPerfumeDetalle(null)}
               className="absolute top-3 right-3 z-10 w-9 h-9 bg-[#070B14]/80 border border-white/15 flex items-center justify-center text-white hover:text-[#C9A66B]"
             >
@@ -736,20 +1048,22 @@ export default function App() {
                 <div className="mt-4 pt-4 border-t border-white/10 space-y-2 text-xs">
                   <div>
                     <span className="text-[#C9A66B] font-bold uppercase tracking-wider">Salida: </span>
-                    <span className="text-[#D4D8E2]">{perfumeDetalle.notasSalida.join(', ')}</span>
+                    <span className="text-[#D4D8E2]">{(perfumeDetalle.notasSalida || []).join(', ')}</span>
                   </div>
                   <div>
                     <span className="text-[#C9A66B] font-bold uppercase tracking-wider">Corazón: </span>
-                    <span className="text-[#D4D8E2]">{perfumeDetalle.notasCorazon.join(', ')}</span>
+                    <span className="text-[#D4D8E2]">{(perfumeDetalle.notasCorazon || []).join(', ')}</span>
                   </div>
                   <div>
                     <span className="text-[#C9A66B] font-bold uppercase tracking-wider">Fondo: </span>
-                    <span className="text-[#D4D8E2]">{perfumeDetalle.notasFondo.join(', ')}</span>
+                    <span className="text-[#D4D8E2]">{(perfumeDetalle.notasFondo || []).join(', ')}</span>
                   </div>
                 </div>
 
                 <div className="mt-4 flex items-center justify-between text-xs text-[#A3ACBE]">
-                  <span>Duración: <b className="text-white">{perfumeDetalle.duracionHoras}</b></span>
+                  <span>
+                    Duración: <b className="text-white">{perfumeDetalle.duracionHoras}</b>
+                  </span>
                   <div className="flex items-center gap-1">
                     <span>Estela:</span>
                     {[1, 2, 3, 4, 5].map((n) => (
@@ -764,7 +1078,7 @@ export default function App() {
                 <div className="mt-5">
                   <p className="text-[11px] uppercase tracking-widest text-[#A3ACBE] mb-2">Elige presentación</p>
                   <div className="grid grid-cols-2 gap-2">
-                    {perfumeDetalle.presentaciones.map((pr) => (
+                    {(perfumeDetalle.presentaciones || []).map((pr) => (
                       <button
                         key={pr.ml}
                         type="button"
@@ -801,29 +1115,40 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL ADMIN POR URL */}
-      {adminAbierto && (
+      {/* PANEL ADMINISTRADOR COMPLETO */}
+      {panelAdminAbierto && esAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div className="bg-[#090E1A] border border-white/15 max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <h2 className="text-2xl font-medium">Gestión por URL</h2>
-                <p className="text-xs text-[#A3ACBE]">Pega el enlace de la imagen sin ocupar espacio en base de datos.</p>
+                <h2 className="text-2xl font-medium">
+                  {editandoId ? 'Editar Perfume' : 'Panel de Administrador'}
+                </h2>
+                <p className="text-xs text-[#A3ACBE]">
+                  Agrega, modifica o elimina fragancias del catálogo por URL.
+                </p>
               </div>
-              <button onClick={() => setAdminAbierto(false)} className="text-white/60 hover:text-white">
+              <button
+                type="button"
+                onClick={() => {
+                  setPanelAdminAbierto(false)
+                  limpiarFormularioAdmin()
+                }}
+                className="text-white/60 hover:text-white"
+              >
                 <X size={20} />
               </button>
             </div>
 
-            <form onSubmit={guardarNuevoPerfumeUrl} className="space-y-3 text-xs">
+            <form onSubmit={guardarPerfumeAdmin} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[#A3ACBE] mb-1">Marca</label>
                   <input
                     required
                     placeholder="Ej. LATTAFA"
-                    value={nuevoMarca}
-                    onChange={(e) => setNuevoMarca(e.target.value)}
+                    value={formMarca}
+                    onChange={(e) => setFormMarca(e.target.value)}
                     className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                   />
                 </div>
@@ -832,8 +1157,8 @@ export default function App() {
                   <input
                     required
                     placeholder="Ej. Asad Zanzibar"
-                    value={nuevoNombre}
-                    onChange={(e) => setNuevoNombre(e.target.value)}
+                    value={formNombre}
+                    onChange={(e) => setFormNombre(e.target.value)}
                     className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                   />
                 </div>
@@ -845,8 +1170,8 @@ export default function App() {
                   required
                   type="url"
                   placeholder="https://..."
-                  value={nuevoImagenUrl}
-                  onChange={(e) => setNuevoImagenUrl(e.target.value)}
+                  value={formImagenUrl}
+                  onChange={(e) => setFormImagenUrl(e.target.value)}
                   className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                 />
               </div>
@@ -855,8 +1180,8 @@ export default function App() {
                 <div>
                   <label className="block text-[#A3ACBE] mb-1">Familia Olfativa</label>
                   <select
-                    value={nuevoFamilia}
-                    onChange={(e) => setNuevoFamilia(e.target.value as Perfume['familia'])}
+                    value={formFamilia}
+                    onChange={(e) => setFormFamilia(e.target.value as Perfume['familia'])}
                     className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                   >
                     {FAMILIAS.map((f) => (
@@ -869,8 +1194,8 @@ export default function App() {
                 <div>
                   <label className="block text-[#A3ACBE] mb-1">Género</label>
                   <select
-                    value={nuevoGenero}
-                    onChange={(e) => setNuevoGenero(e.target.value as Perfume['genero'])}
+                    value={formGenero}
+                    onChange={(e) => setFormGenero(e.target.value as Perfume['genero'])}
                     className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                   >
                     <option value="Hombre">Hombre</option>
@@ -884,8 +1209,18 @@ export default function App() {
                 <label className="block text-[#A3ACBE] mb-1">Notas principales (separadas por · )</label>
                 <input
                   placeholder="Ej. Vainilla · Coco · Incienso"
-                  value={nuevoSubtitulo}
-                  onChange={(e) => setNuevoSubtitulo(e.target.value)}
+                  value={formSubtitulo}
+                  onChange={(e) => setFormSubtitulo(e.target.value)}
+                  className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[#A3ACBE] mb-1">Descripción breve (opcional)</label>
+                <input
+                  placeholder="Ej. Aroma dulce e intenso ideal para noches..."
+                  value={formDescripcion}
+                  onChange={(e) => setFormDescripcion(e.target.value)}
                   className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                 />
               </div>
@@ -896,8 +1231,8 @@ export default function App() {
                   <input
                     type="number"
                     step="0.5"
-                    value={nuevoPrecio5}
-                    onChange={(e) => setNuevoPrecio5(e.target.value)}
+                    value={formPrecio5}
+                    onChange={(e) => setFormPrecio5(e.target.value)}
                     className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                   />
                 </div>
@@ -906,8 +1241,8 @@ export default function App() {
                   <input
                     type="number"
                     step="0.5"
-                    value={nuevoPrecio10}
-                    onChange={(e) => setNuevoPrecio10(e.target.value)}
+                    value={formPrecio10}
+                    onChange={(e) => setFormPrecio10(e.target.value)}
                     className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                   />
                 </div>
@@ -917,35 +1252,89 @@ export default function App() {
                     type="number"
                     step="1"
                     placeholder="Opcional"
-                    value={nuevoPrecioBotella}
-                    onChange={(e) => setNuevoPrecioBotella(e.target.value)}
+                    value={formPrecioBotella}
+                    onChange={(e) => setFormPrecioBotella(e.target.value)}
                     className="w-full p-2.5 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
                   />
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={guardandoAdmin}
-                className="w-full py-3 bg-[#C9A66B] hover:bg-[#D8B87E] text-[#070B14] font-extrabold uppercase tracking-widest mt-2"
-              >
-                {guardandoAdmin ? 'Guardando...' : 'Publicar Perfume en Catálogo'}
-              </button>
+              <div className="flex gap-2 pt-1">
+                {editandoId && (
+                  <button
+                    type="button"
+                    onClick={limpiarFormularioAdmin}
+                    className="px-4 py-3 border border-white/20 text-[#A3ACBE] hover:text-white uppercase font-bold tracking-wider"
+                  >
+                    Cancelar Edición
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={guardandoAdmin}
+                  className="flex-1 py-3 bg-[#C9A66B] hover:bg-[#D8B87E] text-[#070B14] font-extrabold uppercase tracking-widest"
+                >
+                  {guardandoAdmin
+                    ? 'Guardando...'
+                    : editandoId
+                      ? 'Guardar Cambios'
+                      : 'Publicar Perfume en Catálogo'}
+                </button>
+              </div>
             </form>
+
+            <div className="pt-4 border-t border-white/10 space-y-2 text-xs">
+              <label className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest text-[#C9A66B] font-bold">
+                <ImageIcon size={13} /> URL Imagen de Fondo de Portada
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={heroBgUrl}
+                  onChange={(e) => setHeroBgUrl(e.target.value)}
+                  className="flex-1 p-2 bg-[#070B14] border border-white/15 text-white outline-none focus:border-[#C9A66B]"
+                />
+                <button
+                  type="button"
+                  onClick={() => actualizarFondoHero(heroBgUrl)}
+                  className="px-3 bg-white/10 hover:bg-[#C9A66B] hover:text-[#070B14] font-bold uppercase tracking-wider transition-colors"
+                >
+                  Aplicar
+                </button>
+              </div>
+            </div>
 
             <div className="pt-4 border-t border-white/10">
               <p className="text-[11px] uppercase tracking-widest text-[#A3ACBE] mb-2">
-                Perfumes publicados ({catalogo.length})
+                Perfumes en catálogo ({catalogo.length})
               </p>
-              <div className="max-h-40 overflow-y-auto space-y-1.5">
+              <div className="max-h-48 overflow-y-auto space-y-1.5">
                 {catalogo.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between text-xs bg-[#070B14] px-3 py-2 border border-white/10">
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between text-xs bg-[#070B14] px-3 py-2 border border-white/10"
+                  >
                     <span className="truncate">
                       <b className="text-[#C9A66B]">{p.marca}</b> · {p.nombre}
                     </span>
-                    <button onClick={() => eliminarPerfume(p.id)} className="text-red-400 hover:text-red-300 ml-2">
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="flex items-center gap-2 ml-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => iniciarEdicionPerfume(p)}
+                        className="text-[#C9A66B] hover:text-white"
+                        title="Editar"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => eliminarPerfume(p)}
+                        className="text-red-400 hover:text-red-300"
+                        title="Eliminar"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
