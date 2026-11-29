@@ -54,9 +54,8 @@ interface ItemBolsa {
   key: string
   perfume: PerfumeExtendido
   presentacion: PresentacionExtendida
-  modalidadPago: 'divisa' | 'bs'
   precioEfectivoUsd: number
-  precioEfectivoBs: number
+  precioCompletoBs: number
   cantidad: number
 }
 
@@ -195,18 +194,6 @@ function obtenerPrecioEfectivo(pr: PresentacionExtendida): number {
     return pr.precioOferta
   }
   return pr.precio
-}
-
-function obtenerPrecioCompletoBs(pr: PresentacionExtendida, tasaBcv: number): number {
-  if (pr.precioCompletoBs && Number(pr.precioCompletoBs) > 0) {
-    return Number(pr.precioCompletoBs)
-  }
-  return pr.precio * tasaBcv
-}
-
-function esPresentacionFrasco(pr: PresentacionExtendida): boolean {
-  const txt = pr.ml.toLowerCase()
-  return txt.includes('frasco') || txt.includes('sellado') || txt.includes('completo') || txt.includes('100')
 }
 
 function crearFilaBotellaVacia(mlInicial = ''): FilaBotellaForm {
@@ -601,9 +588,9 @@ export default function App() {
     setFormSubtitulo(p.subtituloNotas)
     setFormDescripcion(p.descripcion)
 
-    const p5 = p.presentaciones.find((x) => x.ml.includes('5'))
-    const p10 = p.presentaciones.find((x) => x.ml.includes('10 ') || x.ml === '10 ML')
-    const pBots = p.presentaciones.filter((x) => esPresentacionFrasco(x))
+    const p5 = p.presentaciones.find((x) => x.ml === '5 ML')
+    const p10 = p.presentaciones.find((x) => x.ml === '10 ML')
+    const pBots = p.presentaciones.filter((x) => x.ml !== '5 ML' && x.ml !== '10 ML')
 
     setFormPrecio5(p5 ? String(p5.precio) : '')
     setFormOferta5(p5?.precioOferta ? String(p5.precioOferta) : '')
@@ -771,14 +758,10 @@ export default function App() {
     })
   }, [catalogo, busqueda, familiaActiva, generoActivo])
 
-  const agregarABolsa = (
-    perfume: PerfumeExtendido,
-    presentacion: PresentacionExtendida,
-    modalidadPago: 'divisa' | 'bs' = 'divisa',
-  ) => {
+  const agregarABolsa = (perfume: PerfumeExtendido, presentacion: PresentacionExtendida) => {
     const precioEfectivoUsd = obtenerPrecioEfectivo(presentacion)
-    const precioEfectivoBs = obtenerPrecioCompletoBs(presentacion, tasaBcv)
-    const key = `${perfume.id}__${presentacion.ml}__${modalidadPago}`
+    const precioCompletoBs = presentacion.precioCompletoBs ? presentacion.precioCompletoBs : presentacion.precio * tasaBcv
+    const key = `${perfume.id}__${presentacion.ml}`
     setBolsa((prev) => {
       const existe = prev.find((i) => i.key === key)
       if (existe) {
@@ -786,11 +769,10 @@ export default function App() {
       }
       return [
         ...prev,
-        { key, perfume, presentacion, modalidadPago, precioEfectivoUsd, precioEfectivoBs, cantidad: 1 },
+        { key, perfume, presentacion, precioEfectivoUsd, precioCompletoBs, cantidad: 1 },
       ]
     })
-    const etiquetaPago = modalidadPago === 'bs' ? 'Bs.' : 'USD'
-    mostrarToast(`${perfume.nombre} (${presentacion.ml} · ${etiquetaPago}) añadido`)
+    mostrarToast(`${perfume.nombre} (${presentacion.ml}) añadido`)
   }
 
   const cambiarCantidadBolsa = (key: string, delta: number) => {
@@ -802,18 +784,7 @@ export default function App() {
   }
 
   const totalBolsaUsd = useMemo(
-    () =>
-      bolsa
-        .filter((i) => i.modalidadPago === 'divisa')
-        .reduce((sum, i) => sum + i.precioEfectivoUsd * i.cantidad, 0),
-    [bolsa],
-  )
-
-  const totalBolsaBs = useMemo(
-    () =>
-      bolsa
-        .filter((i) => i.modalidadPago === 'bs')
-        .reduce((sum, i) => sum + i.precioEfectivoBs * i.cantidad, 0),
+    () => bolsa.reduce((sum, i) => sum + i.precioEfectivoUsd * i.cantidad, 0),
     [bolsa],
   )
 
@@ -822,24 +793,21 @@ export default function App() {
   const enviarPedidoWhatsApp = () => {
     if (bolsa.length === 0) return
     const lineas = bolsa.map((i) => {
-      if (i.modalidadPago === 'bs') {
-        const subBs = i.precioEfectivoBs * i.cantidad
-        return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — *Precio Completo Bs.:* ${formatearMontoBs(
-          subBs,
-        )}`
-      }
+      const tienePromo = Boolean(i.presentacion.precioOferta && i.presentacion.precioOferta > 0 && i.presentacion.precioOferta < i.presentacion.precio)
       const subUsd = i.precioEfectivoUsd * i.cantidad
-      return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — *Divisa:* $${subUsd.toFixed(
-        2,
-      )} USD`
+      const subBs = i.precioCompletoBs * i.cantidad
+
+      if (tienePromo) {
+        return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — *Promo: $${subUsd.toFixed(2)} USD* (Precio ref: ${formatearMontoBs(subBs)})`
+      }
+      return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — $${subUsd.toFixed(2)} USD (${formatearMontoBs(subBs)})`
     })
     const texto = [
       'Hola *MYTHOS ESSENCE*, me gustaría realizar el siguiente pedido:',
       '',
       ...lineas,
       '',
-      ...(totalBolsaUsd > 0 ? [`*Total Divisa:* $${totalBolsaUsd.toFixed(2)} USD`] : []),
-      ...(totalBolsaBs > 0 ? [`*Total Bolívares:* ${formatearMontoBs(totalBolsaBs)}`] : []),
+      `*Total Divisa:* $${totalBolsaUsd.toFixed(2)} USD`,
       '¿Me confirman disponibilidad y métodos de pago?',
     ].join('\n')
 
@@ -1200,95 +1168,32 @@ export default function App() {
 
                     <div className="mt-auto space-y-2">
                       {(p.presentaciones || []).map((pr) => {
-                        const esFrasco = esPresentacionFrasco(pr)
-                        const tienePromoDivisa = Boolean(
-                          pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio,
-                        )
-                        const valUsd = obtenerPrecioEfectivo(pr)
-                        const valBs = formatearBs(valUsd, tasaBcv)
-                        const precioCompletoBsMonto = obtenerPrecioCompletoBs(pr, tasaBcv)
-                        const valBsCompleto = formatearMontoBs(precioCompletoBsMonto)
-
-                        if (esFrasco) {
-                          return (
-                            <div key={pr.ml} className="border-t border-white/10 pt-2 pb-1 text-xs space-y-1.5">
-                              <span className="font-bold text-white block tracking-wider">
-                                {pr.ml.replace(' Sellado', '')}
-                              </span>
-
-                              <div className="flex items-center justify-between gap-2">
-                                <div>
-                                  <span className="text-[10px] text-emerald-400 uppercase tracking-wider block">
-                                    Completo Divisa
-                                  </span>
-                                  {tienePromoDivisa ? (
-                                    <div className="flex items-baseline gap-1.5">
-                                      <span className="text-emerald-400 font-extrabold text-[13px]">${valUsd}</span>
-                                      <span className="text-white/40 line-through text-[10px]">${pr.precio}</span>
-                                    </div>
-                                  ) : (
-                                    <span style={{ color: tema.accent }} className="font-bold text-[13px]">
-                                      ${pr.precio}
-                                    </span>
-                                  )}
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => agregarABolsa(p, pr, 'divisa')}
-                                  style={{
-                                    backgroundColor: `${tema.accent}1A`,
-                                    borderColor: `${tema.accent}66`,
-                                    color: tema.accent,
-                                  }}
-                                  className="px-2 h-6 flex shrink-0 items-center gap-1 rounded-full border hover:bg-white/10 transition-colors text-[10px] font-bold"
-                                  title="Añadir opción en divisa"
-                                >
-                                  <Plus size={12} /> USD
-                                </button>
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/5">
-                                <div>
-                                  <span className="text-[10px] text-white/50 uppercase tracking-wider block">
-                                    Completo Bs.
-                                  </span>
-                                  <span className="text-white font-semibold text-[11px]">{valBsCompleto}</span>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => agregarABolsa(p, pr, 'bs')}
-                                  style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.2)' }}
-                                  className="px-2 h-6 flex shrink-0 items-center gap-1 rounded-full border hover:bg-white/10 transition-colors text-[10px] font-bold text-white"
-                                  title="Añadir opción precio completo en bolívares"
-                                >
-                                  <Plus size={12} /> Bs.
-                                </button>
-                              </div>
-                            </div>
-                          )
-                        }
+                        const tienePromoDivisa = Boolean(pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio)
+                        const valUsdPromo = pr.precioOferta || pr.precio
+                        const valUsdNormal = pr.precio
+                        const valBsCompleto = pr.precioCompletoBs ? formatearMontoBs(pr.precioCompletoBs) : formatearBs(pr.precio, tasaBcv)
 
                         return (
                           <div key={pr.ml} className="flex items-center justify-between border-t border-white/10 pt-2 pb-1 text-xs">
                             <div className="flex-1">
                               <span className="font-bold text-white block tracking-wider">{pr.ml.replace(' Sellado', '')}</span>
-                              <span className="text-white/50 text-[10px] block mt-0.5">{valBs}</span>
+                              <span className="text-white/50 text-[10px] block mt-0.5">{valBsCompleto}</span>
                             </div>
                             <div className="text-right mr-3 flex flex-col items-end justify-center">
                               {tienePromoDivisa ? (
                                 <>
-                                  <span className="text-emerald-400 font-extrabold text-[13px] block leading-none">${valUsd}</span>
-                                  <span className="text-white/40 line-through text-[9px] block mt-0.5">${pr.precio}</span>
+                                  <span className="text-emerald-400 font-extrabold text-[13px] block leading-none">${valUsdPromo}</span>
+                                  <span className="text-white/40 line-through text-[9px] block mt-0.5">${valUsdNormal}</span>
                                 </>
                               ) : (
                                 <span style={{ color: tema.accent }} className="font-bold text-[13px] block leading-none">
-                                  ${pr.precio}
+                                  ${valUsdNormal}
                                 </span>
                               )}
                             </div>
                             <button
                               type="button"
-                              onClick={() => agregarABolsa(p, pr, 'divisa')}
+                              onClick={() => agregarABolsa(p, pr)}
                               style={{ backgroundColor: `${tema.accent}1A`, borderColor: `${tema.accent}66` }}
                               className="w-7 h-7 flex shrink-0 items-center justify-center rounded-full border hover:bg-white/10 transition-colors"
                               title="Añadir a la bolsa"
@@ -1543,8 +1448,9 @@ export default function App() {
                 </div>
               ) : (
                 bolsa.map((item) => {
+                  const tienePromoDivisa = Boolean(item.presentacion.precioOferta && item.presentacion.precioOferta > 0 && item.presentacion.precioOferta < item.presentacion.precio)
                   const subUsd = item.precioEfectivoUsd * item.cantidad
-                  const subBs = item.precioEfectivoBs * item.cantidad
+                  const subBs = item.precioCompletoBs * item.cantidad
                   return (
                     <div key={item.key} style={{ backgroundColor: tema.surface }} className="flex gap-3 p-3 border border-white/10">
                       <img
@@ -1560,9 +1466,9 @@ export default function App() {
                         <p className="font-serif-editorial text-lg leading-tight truncate">{item.perfume.nombre}</p>
                         <p style={{ color: tema.muted }} className="text-xs mt-0.5">
                           {item.presentacion.ml} ·{' '}
-                          {item.modalidadPago === 'bs'
-                            ? `Completo Bs. ${formatearMontoBs(subBs)}`
-                            : `Divisa $${subUsd.toFixed(2)} USD`}
+                          {tienePromoDivisa
+                            ? `Promo $${item.precioEfectivoUsd} (Ref: ${formatearMontoBs(subBs)})`
+                            : `$${item.precioEfectivoUsd} (${formatearMontoBs(subBs)})`}
                         </p>
 
                         <div className="flex items-center justify-between mt-2.5">
@@ -1603,15 +1509,7 @@ export default function App() {
                     </span>
                   </div>
                 )}
-                {totalBolsaBs > 0 && (
-                  <div className="flex justify-between items-center text-xs">
-                    <span style={{ color: tema.muted }} className="uppercase tracking-widest">
-                      Total Bolívares
-                    </span>
-                    <span className="text-lg font-bold text-white">{formatearMontoBs(totalBolsaBs)}</span>
-                  </div>
-                )}
-
+                
                 <button
                   type="button"
                   onClick={enviarPedidoWhatsApp}
@@ -1699,7 +1597,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    agregarABolsa(perfumeDetalle, presSeleccionada, 'divisa')
+                    agregarABolsa(perfumeDetalle, presSeleccionada)
                     setPerfumeDetalle(null)
                     setBolsaAbierta(true)
                   }}
