@@ -21,6 +21,7 @@ import {
   DollarSign,
   Tag,
   RefreshCw,
+  Wand2,
 } from 'lucide-react'
 import { PERFUMES_INICIALES, type Perfume, type Presentacion } from './data/perfumes'
 
@@ -133,7 +134,6 @@ const FAQS = [
   },
 ]
 
-// Función para comprimir imágenes subidas por el usuario
 function archivoAImagenComprimida(file: File, maxAncho = 800, calidad = 0.78): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -246,7 +246,6 @@ export default function App() {
   const [perfumeDetalle, setPerfumeDetalle] = useState<PerfumeExtendido | null>(null)
   const [presSeleccionada, setPresSeleccionada] = useState<PresentacionExtendida | null>(null)
   const [faqAbierto, setFaqAbierto] = useState<number | null>(0)
-
   const [fasePiramide, setFasePiramide] = useState<'salida' | 'corazon' | 'fondo'>('salida')
 
   const [bolsa, setBolsa] = useState<ItemBolsa[]>([])
@@ -266,7 +265,6 @@ export default function App() {
   const [formImagenUrl, setFormImagenUrl] = useState('')
   const [formSubtitulo, setFormSubtitulo] = useState('')
   const [formDescripcion, setFormDescripcion] = useState('')
-
   const [formPrecio5, setFormPrecio5] = useState('5')
   const [formOferta5, setFormOferta5] = useState('')
   const [formPrecio10, setFormPrecio10] = useState('9')
@@ -275,9 +273,32 @@ export default function App() {
   const [formOfertaBotella, setFormOfertaBotella] = useState('')
   const [guardandoAdmin, setGuardandoAdmin] = useState(false)
 
+  const [textoMagico, setTextoMagico] = useState('')
+
   const mostrarToast = (msg: string) => {
     setToast(msg)
     setTimeout(() => setToast(''), 2500)
+  }
+
+  // Lógica de "Pegado Mágico" con JSON
+  const procesarPegadoMagico = (texto: string) => {
+    setTextoMagico(texto)
+    try {
+      const jsonMatch = texto.match(/\{[\s\S]*\}/)
+      if (jsonMatch) {
+        const datos = JSON.parse(jsonMatch[0])
+        if (datos.marca) setFormMarca(datos.marca.toUpperCase())
+        if (datos.nombre) setFormNombre(datos.nombre)
+        if (datos.familia) setFormFamilia(datos.familia)
+        if (datos.genero) setFormGenero(datos.genero)
+        if (datos.notas) setFormSubtitulo(datos.notas)
+        if (datos.descripcion) setFormDescripcion(datos.descripcion)
+        mostrarToast('✨ Datos completados automáticamente')
+        setTextoMagico('')
+      }
+    } catch (e) {
+      // Si aún no es un JSON válido, no hacemos nada hasta que termine de pegarlo
+    }
   }
 
   const sincronizarConfigGlobal = async (nuevaTasa: number, nuevoTema: string, nuevoFondo: string) => {
@@ -455,6 +476,7 @@ export default function App() {
     setFormOferta10('')
     setFormPrecioBotella('')
     setFormOfertaBotella('')
+    setTextoMagico('')
   }
 
   const iniciarEdicionPerfume = (p: PerfumeExtendido) => {
@@ -1501,7 +1523,7 @@ export default function App() {
                   {editandoId ? 'Editar Perfume' : 'Panel de Administrador'}
                 </h2>
                 <p style={{ color: tema.muted }} className="text-xs">
-                  Tasa BCV automática, paleta de colores y catálogo de perfumes.
+                  Tasa BCV automática, colores y catálogo de perfumes.
                 </p>
               </div>
               <button
@@ -1516,76 +1538,31 @@ export default function App() {
               </button>
             </div>
 
-            <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                  <DollarSign size={14} /> Tasa BCV ({origenTasa === 'auto' ? 'Automática' : 'Manual'})
-                </label>
-                <button
-                  type="button"
-                  onClick={() => consultarTasaBcvAutomatica(true)}
-                  disabled={actualizandoTasa}
-                  className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider font-bold text-white/80 hover:text-white"
-                >
-                  <RefreshCw size={12} className={actualizandoTasa ? 'animate-spin' : ''} />
-                  {actualizandoTasa ? 'Consultando...' : 'Sincronizar BCV'}
-                </button>
+            <form onSubmit={guardarPerfumeAdmin} className="space-y-3 text-xs">
+              <div className="flex items-center justify-between mb-2">
+                <p style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                  <Tag size={13} /> {editandoId ? 'Modificando Perfume' : 'Agregar Nuevo Perfume'}
+                </p>
               </div>
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  step="0.01"
-                  value={tasaInput}
-                  onChange={(e) => setTasaInput(e.target.value)}
-                  style={{ backgroundColor: tema.bg }}
-                  className="flex-1 p-2.5 border border-white/15 text-white font-bold outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={guardarTasaBcvManual}
-                  style={{ backgroundColor: tema.accent, color: tema.bg }}
-                  className="px-4 font-extrabold uppercase tracking-wider"
-                >
-                  Guardar Manual
-                </button>
+
+              {/* SECCIÓN DEL PEGADO MÁGICO */}
+              <div style={{ backgroundColor: `${tema.accent}1A`, borderColor: `${tema.accent}4D` }} className="p-3 border space-y-2">
+                 <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                    <Wand2 size={14} /> Pegado Mágico (Desde Gemini)
+                 </label>
+                 <textarea
+                    placeholder='Pega aquí el código que te dio Gemini y todo se llenará solo...'
+                    value={textoMagico}
+                    onChange={(e) => procesarPegadoMagico(e.target.value)}
+                    style={{ backgroundColor: tema.bg }}
+                    className="w-full p-2 border border-white/15 text-white outline-none text-xs h-16 font-mono resize-none"
+                 />
+                 <p style={{ color: tema.muted }} className="text-[10px]">
+                   Pídeme en el chat: "Dame los datos de [Perfume]" y pega aquí el resultado.
+                 </p>
               </div>
-            </div>
 
-            <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2.5 text-xs">
-              <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                <Palette size={14} /> Tabla de Colores de la Tienda
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {TEMAS_DISPONIBLES.map((t) => {
-                  const activo = t.id === temaId
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => cambiarTemaVisual(t.id)}
-                      style={{
-                        backgroundColor: t.bg,
-                        borderColor: activo ? t.accent : 'rgba(255,255,255,0.15)',
-                      }}
-                      className="p-2.5 border text-left flex items-center justify-between transition-all"
-                    >
-                      <span className="text-[11px] font-semibold text-white truncate pr-2">{t.nombre}</span>
-                      <span className="flex items-center gap-1 shrink-0">
-                        <span style={{ backgroundColor: t.bg }} className="w-4 h-4 rounded-full border border-white/30" />
-                        <span style={{ backgroundColor: t.accent }} className="w-4 h-4 rounded-full" />
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            <form onSubmit={guardarPerfumeAdmin} className="space-y-3 text-xs border-t border-white/10 pt-4">
-              <p style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                <Tag size={13} /> {editandoId ? 'Modificando Perfume Seleccionado' : 'Agregar Nuevo Perfume'}
-              </p>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 mt-4">
                 <div>
                   <label style={{ color: tema.muted }} className="block mb-1">
                     Marca
@@ -1616,34 +1593,41 @@ export default function App() {
 
               <div>
                 <label style={{ color: tema.muted }} className="block mb-1">
-                  Imagen del Perfume (URL o Subir desde tu equipo) *
+                  Imagen del Perfume (Sube una foto o pega URL) *
                 </label>
-                <input
-                  required
-                  type="text"
-                  placeholder="https://... o sube una foto abajo"
-                  value={formImagenUrl}
-                  onChange={(e) => setFormImagenUrl(e.target.value)}
-                  style={{ backgroundColor: tema.bg }}
-                  className="w-full p-2.5 border border-white/15 text-white outline-none mb-2"
-                />
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={async (e) => {
-                    const archivo = e.target.files?.[0]
-                    if (!archivo) return
-                    try {
-                      const dataUrl = await archivoAImagenComprimida(archivo)
-                      setFormImagenUrl(dataUrl)
-                      mostrarToast('Imagen cargada y optimizada')
-                    } catch {
-                      mostrarToast('Error procesando imagen')
-                    }
-                  }}
-                  style={{ backgroundColor: tema.surface }}
-                  className="w-full p-2 border border-white/15 text-[11px] text-white/80 file:mr-3 file:py-1.5 file:px-3 file:border-0 file:text-[11px] file:font-bold file:uppercase file:bg-white/15 file:text-white hover:file:bg-white/25 cursor-pointer"
-                />
+                <div className="flex gap-2">
+                  <input
+                    required
+                    type="text"
+                    placeholder="https://..."
+                    value={formImagenUrl}
+                    onChange={(e) => setFormImagenUrl(e.target.value)}
+                    style={{ backgroundColor: tema.bg }}
+                    className="w-full p-2.5 border border-white/15 text-white outline-none"
+                  />
+                  <label 
+                    style={{ backgroundColor: tema.surface }}
+                    className="flex-shrink-0 flex items-center justify-center px-4 border border-white/15 cursor-pointer hover:bg-white/10 transition-colors"
+                  >
+                    <ImageIcon size={16} />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const archivo = e.target.files?.[0]
+                        if (!archivo) return
+                        try {
+                          const dataUrl = await archivoAImagenComprimida(archivo)
+                          setFormImagenUrl(dataUrl)
+                          mostrarToast('Imagen cargada y optimizada')
+                        } catch {
+                          mostrarToast('Error procesando imagen')
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1691,6 +1675,18 @@ export default function App() {
                   onChange={(e) => setFormSubtitulo(e.target.value)}
                   style={{ backgroundColor: tema.bg }}
                   className="w-full p-2.5 border border-white/15 text-white outline-none"
+                />
+              </div>
+              
+              <div>
+                <label style={{ color: tema.muted }} className="block mb-1">
+                  Descripción Corta
+                </label>
+                <textarea
+                  value={formDescripcion}
+                  onChange={(e) => setFormDescripcion(e.target.value)}
+                  style={{ backgroundColor: tema.bg }}
+                  className="w-full p-2.5 border border-white/15 text-white outline-none h-16 resize-none"
                 />
               </div>
 
@@ -1792,7 +1788,7 @@ export default function App() {
                     style={{ color: tema.muted }}
                     className="px-4 py-3 border border-white/20 uppercase font-bold tracking-wider"
                   >
-                    Cancelar Edición
+                    Cancelar
                   </button>
                 )}
                 <button
@@ -1805,51 +1801,45 @@ export default function App() {
                     ? 'Guardando...'
                     : editandoId
                       ? 'Guardar Cambios'
-                      : 'Publicar Perfume en Catálogo'}
+                      : 'Publicar Perfume'}
                 </button>
               </div>
             </form>
-
-            <div className="pt-4 border-t border-white/10 space-y-2 text-xs">
-              <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                <ImageIcon size={13} /> Imagen de Fondo de Portada
-              </label>
-              <div className="space-y-2">
+            
+            <div className="border-t border-white/10 pt-4">
+               <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                    <DollarSign size={14} /> Tasa BCV ({origenTasa === 'auto' ? 'Automática' : 'Manual'})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => consultarTasaBcvAutomatica(true)}
+                    disabled={actualizandoTasa}
+                    className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider font-bold text-white/80 hover:text-white"
+                  >
+                    <RefreshCw size={12} className={actualizandoTasa ? 'animate-spin' : ''} />
+                    {actualizandoTasa ? 'Consultando...' : 'Sincronizar BCV'}
+                  </button>
+                </div>
                 <div className="flex gap-2">
                   <input
-                    type="text"
-                    placeholder="URL (Ej. /hero-bg.jpg)"
-                    value={heroBgUrl}
-                    onChange={(e) => setHeroBgUrl(e.target.value)}
+                    type="number"
+                    step="0.01"
+                    value={tasaInput}
+                    onChange={(e) => setTasaInput(e.target.value)}
                     style={{ backgroundColor: tema.bg }}
-                    className="flex-1 p-2 border border-white/15 text-white outline-none"
+                    className="flex-1 p-2.5 border border-white/15 text-white font-bold outline-none"
                   />
                   <button
                     type="button"
-                    onClick={() => actualizarFondoHero(heroBgUrl)}
-                    className="px-3 bg-white/10 hover:bg-white/20 font-bold uppercase tracking-wider transition-colors"
+                    onClick={guardarTasaBcvManual}
+                    style={{ backgroundColor: tema.accent, color: tema.bg }}
+                    className="px-4 font-extrabold uppercase tracking-wider"
                   >
-                    Aplicar
+                    Guardar Manual
                   </button>
                 </div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={async (e) => {
-                    const archivo = e.target.files?.[0]
-                    if (!archivo) return
-                    try {
-                      const dataUrl = await archivoAImagenComprimida(archivo, 1280, 0.8)
-                      setHeroBgUrl(dataUrl)
-                      await actualizarFondoHero(dataUrl)
-                      mostrarToast('Fondo cargado desde tu equipo')
-                    } catch {
-                      mostrarToast('Error cargando fondo')
-                    }
-                  }}
-                  style={{ backgroundColor: tema.surface }}
-                  className="w-full p-2 border border-white/15 text-[11px] text-white/80 file:mr-3 file:py-1.5 file:px-3 file:border-0 file:text-[11px] file:font-bold file:uppercase file:bg-white/15 file:text-white hover:file:bg-white/25 cursor-pointer"
-                />
               </div>
             </div>
 
