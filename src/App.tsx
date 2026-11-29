@@ -29,8 +29,15 @@ export interface PresentacionExtendida extends Presentacion {
   precioOferta?: number
 }
 
+export interface EncuadreImagen {
+  posX: number
+  posY: number
+  zoom: number
+}
+
 export interface PerfumeExtendido extends Omit<Perfume, 'presentaciones'> {
   presentaciones: PresentacionExtendida[]
+  encuadre?: EncuadreImagen
 }
 
 interface ItemBolsa {
@@ -175,6 +182,17 @@ function obtenerPrecioEfectivo(pr: PresentacionExtendida): number {
   return pr.precio
 }
 
+function estiloEncuadreImagen(enc?: EncuadreImagen) {
+  const x = Number.isFinite(Number(enc?.posX)) ? Number(enc?.posX) : 50
+  const y = Number.isFinite(Number(enc?.posY)) ? Number(enc?.posY) : 50
+  const z = Number.isFinite(Number(enc?.zoom)) ? Math.min(1.6, Math.max(1, Number(enc?.zoom))) : 1
+  return {
+    objectPosition: `${x}% ${y}%`,
+    transform: z !== 1 ? `scale(${z})` : undefined,
+    transformOrigin: `${x}% ${y}%`,
+  }
+}
+
 function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): PerfumeExtendido {
   const presentacionesSeguras: PresentacionExtendida[] =
     Array.isArray(raw.presentaciones) && raw.presentaciones.length > 0
@@ -211,6 +229,13 @@ function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): Perfume
     duracionHoras: String(raw.duracionHoras || '8-10 horas'),
     presentaciones: presentacionesSeguras,
     destacado: Boolean(raw.destacado),
+    encuadre: {
+      posX: Number.isFinite(Number(raw.encuadre?.posX)) ? Number(raw.encuadre?.posX) : 50,
+      posY: Number.isFinite(Number(raw.encuadre?.posY)) ? Number(raw.encuadre?.posY) : 50,
+      zoom: Number.isFinite(Number(raw.encuadre?.zoom))
+        ? Math.min(1.6, Math.max(1, Number(raw.encuadre?.zoom)))
+        : 1,
+    },
   }
 }
 
@@ -271,6 +296,9 @@ export default function App() {
   const [formOferta10, setFormOferta10] = useState('')
   const [formPrecioBotella, setFormPrecioBotella] = useState('')
   const [formOfertaBotella, setFormOfertaBotella] = useState('')
+  const [formPosX, setFormPosX] = useState(50)
+  const [formPosY, setFormPosY] = useState(50)
+  const [formZoom, setFormZoom] = useState(1)
   const [guardandoAdmin, setGuardandoAdmin] = useState(false)
 
   const [textoMagico, setTextoMagico] = useState('')
@@ -280,24 +308,33 @@ export default function App() {
     setTimeout(() => setToast(''), 2500)
   }
 
-  // Lógica de "Pegado Mágico"
   const procesarPegadoMagico = (texto: string) => {
     setTextoMagico(texto)
     try {
       const jsonMatch = texto.match(/\{[\s\S]*\}/)
-      if (jsonMatch) {
-        const datos = JSON.parse(jsonMatch[0])
-        if (datos.marca) setFormMarca(datos.marca.toUpperCase())
-        if (datos.nombre) setFormNombre(datos.nombre)
-        if (datos.familia) setFormFamilia(datos.familia)
-        if (datos.genero) setFormGenero(datos.genero)
-        if (datos.notas) setFormSubtitulo(datos.notas)
-        if (datos.descripcion) setFormDescripcion(datos.descripcion)
-        mostrarToast('✨ Datos completados automáticamente')
-        setTextoMagico('')
+      if (!jsonMatch) return
+      const datos = JSON.parse(jsonMatch[0]) as {
+        marca?: string
+        nombre?: string
+        familia?: Perfume['familia']
+        genero?: Perfume['genero']
+        notas?: string
+        descripcion?: string
       }
-    } catch (e) {
-      // Silencioso
+      if (datos.marca) setFormMarca(String(datos.marca).toUpperCase())
+      if (datos.nombre) setFormNombre(String(datos.nombre))
+      if (datos.familia && ['Cítrica', 'Floral', 'Amaderada', 'Aromática', 'Dulce'].includes(datos.familia)) {
+        setFormFamilia(datos.familia)
+      }
+      if (datos.genero && ['Hombre', 'Mujer', 'Unisex'].includes(datos.genero)) {
+        setFormGenero(datos.genero)
+      }
+      if (datos.notas) setFormSubtitulo(String(datos.notas))
+      if (datos.descripcion) setFormDescripcion(String(datos.descripcion))
+      mostrarToast('Datos completados automáticamente')
+      setTextoMagico('')
+    } catch {
+      // Espera JSON válido
     }
   }
 
@@ -316,7 +353,7 @@ export default function App() {
         }),
       })
     } catch {
-      // Silencioso
+      // Mantiene respaldo local
     }
   }
 
@@ -368,7 +405,7 @@ export default function App() {
             }
           }
         } catch {
-          // Respaldo
+          // Respaldo inicial
         }
       })
 
@@ -408,7 +445,7 @@ export default function App() {
         body: JSON.stringify(limpio),
       })
     } catch {
-      // Mantiene local
+      // Mantiene respaldo local
     }
   }
 
@@ -474,6 +511,9 @@ export default function App() {
     setFormOferta10('')
     setFormPrecioBotella('')
     setFormOfertaBotella('')
+    setFormPosX(50)
+    setFormPosY(50)
+    setFormZoom(1)
     setTextoMagico('')
   }
 
@@ -490,7 +530,7 @@ export default function App() {
     const p5 = p.presentaciones.find((x) => x.ml.includes('5'))
     const p10 = p.presentaciones.find((x) => x.ml.includes('10 ') || x.ml === '10 ML')
     const pBot = p.presentaciones.find(
-      (x) => x.ml.toLowerCase().includes('sellado') || x.ml.includes('60') || x.ml.includes('100'),
+      (x) => x.ml.toLowerCase().includes('sellado') || x.ml.toLowerCase().includes('frasco') || x.ml.includes('100'),
     )
 
     setFormPrecio5(p5 ? String(p5.precio) : '')
@@ -499,6 +539,9 @@ export default function App() {
     setFormOferta10(p10?.precioOferta ? String(p10.precioOferta) : '')
     setFormPrecioBotella(pBot ? String(pBot.precio) : '')
     setFormOfertaBotella(pBot?.precioOferta ? String(pBot.precioOferta) : '')
+    setFormPosX(p.encuadre?.posX ?? 50)
+    setFormPosY(p.encuadre?.posY ?? 50)
+    setFormZoom(p.encuadre?.zoom ?? 1)
     setPanelAdminAbierto(true)
   }
 
@@ -537,6 +580,12 @@ export default function App() {
       .map((s) => s.trim())
       .filter(Boolean)
 
+    const encuadreGuardado: EncuadreImagen = {
+      posX: Number(formPosX),
+      posY: Number(formPosY),
+      zoom: Number(formZoom),
+    }
+
     setGuardandoAdmin(true)
 
     if (editandoId) {
@@ -553,6 +602,7 @@ export default function App() {
               descripcion: formDescripcion.trim() || item.descripcion,
               notasSalida: notasParsed.length > 0 ? notasParsed : item.notasSalida,
               presentaciones: presentaciones.length > 0 ? presentaciones : item.presentaciones,
+              encuadre: encuadreGuardado,
             }
           : item,
       )
@@ -576,6 +626,7 @@ export default function App() {
         intensidad: 4,
         duracionHoras: '8-10 horas',
         presentaciones: presentaciones.length > 0 ? presentaciones : [{ ml: '5 ML', precio: 5, disponible: true }],
+        encuadre: encuadreGuardado,
       }
       await sincronizarCatalogo([nuevo, ...catalogo])
       mostrarToast('Perfume publicado en el catálogo')
@@ -863,7 +914,8 @@ export default function App() {
                 <img
                   src={perfumeHero.imagenUrl}
                   alt={perfumeHero.nombre}
-                  className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
+                  style={estiloEncuadreImagen(perfumeHero.encuadre)}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                 />
                 <div
                   style={{
@@ -993,7 +1045,8 @@ export default function App() {
                       src={p.imagenUrl}
                       alt={p.nombre}
                       loading="lazy"
-                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                      style={estiloEncuadreImagen(p.encuadre)}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <span
                       style={{ backgroundColor: `${tema.bg}CC`, color: tema.accent, borderColor: `${tema.accent}4D` }}
@@ -1015,9 +1068,9 @@ export default function App() {
 
                     <div className="mt-auto space-y-2">
                       {(p.presentaciones || []).map((pr) => {
-                        const valUsd = obtenerPrecioEfectivo(pr);
-                        const valBs = formatearBs(valUsd, tasaBcv);
-                        const tieneOferta = pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio;
+                        const valUsd = obtenerPrecioEfectivo(pr)
+                        const valBs = formatearBs(valUsd, tasaBcv)
+                        const tieneOferta = Boolean(pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio)
 
                         return (
                           <div key={pr.ml} className="flex items-center justify-between border-t border-white/10 pt-2 pb-1 text-xs">
@@ -1032,7 +1085,9 @@ export default function App() {
                                   <span className="text-white/40 line-through text-[9px] block mt-0.5">${pr.precio}</span>
                                 </>
                               ) : (
-                                <span style={{ color: tema.accent }} className="font-bold text-[13px] block leading-none">${pr.precio}</span>
+                                <span style={{ color: tema.accent }} className="font-bold text-[13px] block leading-none">
+                                  ${pr.precio}
+                                </span>
                               )}
                             </div>
                             <button
@@ -1295,7 +1350,12 @@ export default function App() {
                   const subUsd = item.precioEfectivoUsd * item.cantidad
                   return (
                     <div key={item.key} style={{ backgroundColor: tema.surface }} className="flex gap-3 p-3 border border-white/10">
-                      <img src={item.perfume.imagenUrl} alt="" className="w-16 h-20 object-cover object-center bg-black" />
+                      <img
+                        src={item.perfume.imagenUrl}
+                        alt=""
+                        style={estiloEncuadreImagen(item.perfume.encuadre)}
+                        className="w-16 h-20 object-cover bg-black"
+                      />
                       <div className="flex-1 min-w-0">
                         <p style={{ color: tema.accent }} className="text-[10px] uppercase tracking-widest">
                           {item.perfume.marca}
@@ -1372,11 +1432,12 @@ export default function App() {
               <X size={18} />
             </button>
 
-            <div style={{ backgroundColor: tema.surface }} className="aspect-square md:aspect-auto flex items-center justify-center">
-              <img 
-                src={perfumeDetalle.imagenUrl} 
-                alt={perfumeDetalle.nombre} 
-                className="w-full h-full object-cover object-center" 
+            <div style={{ backgroundColor: tema.surface }} className="aspect-square md:aspect-auto overflow-hidden flex items-center justify-center">
+              <img
+                src={perfumeDetalle.imagenUrl}
+                alt={perfumeDetalle.nombre}
+                style={estiloEncuadreImagen(perfumeDetalle.encuadre)}
+                className="w-full h-full object-cover"
               />
             </div>
 
@@ -1543,19 +1604,19 @@ export default function App() {
               </div>
 
               <div style={{ backgroundColor: `${tema.accent}1A`, borderColor: `${tema.accent}4D` }} className="p-3 border space-y-2">
-                 <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                    <Wand2 size={14} /> Pegado Mágico (Desde Gemini)
-                 </label>
-                 <textarea
-                    placeholder='Pega aquí el código que te dio Gemini y todo se llenará solo...'
-                    value={textoMagico}
-                    onChange={(e) => procesarPegadoMagico(e.target.value)}
-                    style={{ backgroundColor: tema.bg }}
-                    className="w-full p-2 border border-white/15 text-white outline-none text-xs h-16 font-mono resize-none"
-                 />
-                 <p style={{ color: tema.muted }} className="text-[10px]">
-                   Pídeme en el chat: "Dame los datos de [Perfume]" y pega aquí el resultado.
-                 </p>
+                <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                  <Wand2 size={14} /> Pegado Mágico (Desde Gemini)
+                </label>
+                <textarea
+                  placeholder="Pega aquí el bloque JSON y los campos se completarán solos..."
+                  value={textoMagico}
+                  onChange={(e) => procesarPegadoMagico(e.target.value)}
+                  style={{ backgroundColor: tema.bg }}
+                  className="w-full p-2 border border-white/15 text-white outline-none text-xs h-16 font-mono resize-none"
+                />
+                <p style={{ color: tema.muted }} className="text-[10px]">
+                  Pide los datos de un perfume en el chat y pega el JSON aquí.
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3 mt-4">
@@ -1578,7 +1639,7 @@ export default function App() {
                   </label>
                   <input
                     required
-                    placeholder="Ej. Asad Zanzibar"
+                    placeholder="Ej. Ramz Silver"
                     value={formNombre}
                     onChange={(e) => setFormNombre(e.target.value)}
                     style={{ backgroundColor: tema.bg }}
@@ -1601,7 +1662,7 @@ export default function App() {
                     style={{ backgroundColor: tema.bg }}
                     className="w-full p-2.5 border border-white/15 text-white outline-none"
                   />
-                  <label 
+                  <label
                     style={{ backgroundColor: tema.surface }}
                     className="flex-shrink-0 flex items-center justify-center px-4 border border-white/15 cursor-pointer hover:bg-white/10 transition-colors"
                   >
@@ -1623,6 +1684,62 @@ export default function App() {
                       }}
                     />
                   </label>
+                </div>
+              </div>
+
+              <div style={{ backgroundColor: tema.surface }} className="p-3 border border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p style={{ color: tema.accent }} className="text-[11px] uppercase tracking-widest font-bold">
+                    Encuadre Libre de la Imagen
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormPosX(50)
+                      setFormPosY(50)
+                      setFormZoom(1)
+                    }}
+                    className="text-[10px] uppercase tracking-wider text-white/70 hover:text-white underline"
+                  >
+                    Centrar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[10px] text-white/70 block mb-1">Horizontal ({formPosX}%)</label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={formPosX}
+                      onChange={(e) => setFormPosX(Number(e.target.value))}
+                      className="w-full accent-yellow-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-white/70 block mb-1">Vertical ({formPosY}%)</label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={formPosY}
+                      onChange={(e) => setFormPosY(Number(e.target.value))}
+                      className="w-full accent-yellow-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-white/70 block mb-1">Zoom ({formZoom.toFixed(2)}x)</label>
+                    <input
+                      type="range"
+                      min={1}
+                      max={1.6}
+                      step={0.05}
+                      value={formZoom}
+                      onChange={(e) => setFormZoom(Number(e.target.value))}
+                      className="w-full accent-yellow-300"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1666,14 +1783,14 @@ export default function App() {
                   Notas principales (separadas por · )
                 </label>
                 <input
-                  placeholder="Ej. Vainilla · Coco · Incienso"
+                  placeholder="Ej. Pera · Lavanda · Vainilla · Pachulí"
                   value={formSubtitulo}
                   onChange={(e) => setFormSubtitulo(e.target.value)}
                   style={{ backgroundColor: tema.bg }}
                   className="w-full p-2.5 border border-white/15 text-white outline-none"
                 />
               </div>
-              
+
               <div>
                 <label style={{ color: tema.muted }} className="block mb-1">
                   Descripción Corta
@@ -1766,7 +1883,7 @@ export default function App() {
                     <input
                       type="number"
                       step="1"
-                      placeholder="Ej. 38"
+                      placeholder="Ej. 30"
                       value={formOfertaBotella}
                       onChange={(e) => setFormOfertaBotella(e.target.value)}
                       style={{ backgroundColor: tema.bg }}
@@ -1824,7 +1941,7 @@ export default function App() {
                     Aplicar
                   </button>
                 </div>
-                <label 
+                <label
                   style={{ backgroundColor: tema.surface }}
                   className="flex items-center justify-center gap-2 w-full p-2 border border-white/15 text-[11px] font-bold uppercase text-white/80 cursor-pointer hover:bg-white/10 transition-colors"
                 >
