@@ -29,6 +29,7 @@ import { PERFUMES_INICIALES, type Perfume, type Presentacion } from './data/perf
 export interface PresentacionExtendida extends Presentacion {
   precioOferta?: number
   precioCompletoBs?: number
+  mlBotella?: string
 }
 
 export interface EncuadreImagen {
@@ -201,6 +202,13 @@ function esPresentacionFrasco(pr: PresentacionExtendida): boolean {
   return txt.includes('frasco') || txt.includes('sellado') || txt.includes('completo') || txt.includes('100')
 }
 
+function obtenerEtiquetaFrasco(pr: PresentacionExtendida): string {
+  if (pr.mlBotella && pr.mlBotella.trim()) {
+    return `Frasco ${pr.mlBotella.trim().toUpperCase()}`
+  }
+  return pr.ml.replace(' Sellado', '')
+}
+
 function estiloEncuadreImagen(enc?: EncuadreImagen) {
   const x = Number.isFinite(Number(enc?.posX)) ? Number(enc?.posX) : 50
   const y = Number.isFinite(Number(enc?.posY)) ? Number(enc?.posY) : 50
@@ -217,6 +225,7 @@ function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): Perfume
     Array.isArray(raw.presentaciones) && raw.presentaciones.length > 0
       ? raw.presentaciones.map((pr) => ({
           ml: String(pr?.ml || '5 ML'),
+          mlBotella: pr?.mlBotella ? String(pr.mlBotella).trim().toUpperCase() : undefined,
           precio: Number(pr?.precio) || 5,
           precioOferta: pr?.precioOferta && Number(pr.precioOferta) > 0 ? Number(pr.precioOferta) : undefined,
           precioCompletoBs:
@@ -315,6 +324,7 @@ export default function App() {
   const [formOferta5, setFormOferta5] = useState('')
   const [formPrecio10, setFormPrecio10] = useState('9')
   const [formOferta10, setFormOferta10] = useState('')
+  const [formMlBotella, setFormMlBotella] = useState('100 ML')
   const [formPrecioBotella, setFormPrecioBotella] = useState('')
   const [formOfertaBotella, setFormOfertaBotella] = useState('')
   const [formPrecioCompletoBsBotella, setFormPrecioCompletoBsBotella] = useState('')
@@ -568,6 +578,7 @@ export default function App() {
     setFormOferta5('')
     setFormPrecio10('9')
     setFormOferta10('')
+    setFormMlBotella('100 ML')
     setFormPrecioBotella('')
     setFormOfertaBotella('')
     setFormPrecioCompletoBsBotella('')
@@ -595,6 +606,7 @@ export default function App() {
     setFormOferta5(p5?.precioOferta ? String(p5.precioOferta) : '')
     setFormPrecio10(p10 ? String(p10.precio) : '')
     setFormOferta10(p10?.precioOferta ? String(p10.precioOferta) : '')
+    setFormMlBotella(pBot?.mlBotella || '100 ML')
     setFormPrecioBotella(pBot ? String(pBot.precio) : '')
     setFormOfertaBotella(pBot?.precioOferta ? String(pBot.precioOferta) : '')
     setFormPrecioCompletoBsBotella(pBot?.precioCompletoBs ? String(pBot.precioCompletoBs) : '')
@@ -626,8 +638,10 @@ export default function App() {
       })
     }
     if (Number(formPrecioBotella) > 0) {
+      const etiquetaMl = formMlBotella.trim().toUpperCase()
       presentaciones.push({
-        ml: 'Frasco Sellado',
+        ml: etiquetaMl ? `Frasco ${etiquetaMl}` : 'Frasco Sellado',
+        mlBotella: etiquetaMl || undefined,
         precio: Number(formPrecioBotella),
         precioOferta: Number(formOfertaBotella) > 0 ? Number(formOfertaBotella) : undefined,
         precioCompletoBs:
@@ -1167,7 +1181,9 @@ export default function App() {
                         if (esFrasco) {
                           return (
                             <div key={pr.ml} className="border-t border-white/10 pt-2 pb-1 text-xs space-y-1.5">
-                              <span className="font-bold text-white block tracking-wider">Frasco Completo</span>
+                              <span className="font-bold text-white block tracking-wider">
+                                {obtenerEtiquetaFrasco(pr)}
+                              </span>
 
                               <div className="flex items-center justify-between gap-2">
                                 <div>
@@ -1188,9 +1204,12 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => agregarABolsa(p, pr, 'divisa')}
-                                  style={{ backgroundColor: `${tema.accent}1A`, borderColor: `${tema.accent}66` }}
+                                  style={{
+                                    backgroundColor: `${tema.accent}1A`,
+                                    borderColor: `${tema.accent}66`,
+                                    color: tema.accent,
+                                  }}
                                   className="px-2 h-6 flex shrink-0 items-center gap-1 rounded-full border hover:bg-white/10 transition-colors text-[10px] font-bold"
-                                  style={{ color: tema.accent }}
                                   title="Añadir opción en divisa"
                                 >
                                   <Plus size={12} /> USD
@@ -1511,7 +1530,7 @@ export default function App() {
                         <p style={{ color: tema.muted }} className="text-xs mt-0.5">
                           {item.presentacion.ml} ·{' '}
                           {item.modalidadPago === 'bs'
-                            ? `Completo Bs. ${formatearMontoBs(subBs)}`
+                            ? `Completo ${formatearMontoBs(subBs)}`
                             : `Divisa $${subUsd.toFixed(2)} USD`}
                         </p>
 
@@ -2043,7 +2062,18 @@ export default function App() {
 
               <div style={{ backgroundColor: tema.surface }} className="p-2.5 border border-white/10 space-y-2">
                 <p className="font-bold text-white">Frasco Completo Sellado (2 Opciones)</p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="text-[10px] text-white/70 block">ML Frasco</label>
+                    <input
+                      type="text"
+                      placeholder="Ej. 100 ML"
+                      value={formMlBotella}
+                      onChange={(e) => setFormMlBotella(e.target.value)}
+                      style={{ backgroundColor: tema.bg }}
+                      className="w-full p-2 border border-white/15 text-white outline-none"
+                    />
+                  </div>
                   <div>
                     <label className="text-[10px] text-white/60 block">Base Divisa ($)</label>
                     <input
@@ -2069,11 +2099,11 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-white/70 block">Completo Bs. (Auto si vacío)</label>
+                    <label className="text-[10px] text-white/70 block">Completo Bs.</label>
                     <input
                       type="number"
                       step="0.01"
-                      placeholder="Ej. 36800"
+                      placeholder="Auto si vacío"
                       value={formPrecioCompletoBsBotella}
                       onChange={(e) => setFormPrecioCompletoBsBotella(e.target.value)}
                       style={{ backgroundColor: tema.bg }}
