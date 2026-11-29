@@ -1013,7 +1013,6 @@ export default function App() {
                       </h3>
                     </button>
 
-                    {/* NUEVO DISEÑO: LISTA DE PRECIOS INTEGRADA EN LA TARJETA */}
                     <div className="mt-auto space-y-2">
                       {(p.presentaciones || []).map((pr) => {
                         const valUsd = obtenerPrecioEfectivo(pr);
@@ -1453,7 +1452,7 @@ export default function App() {
                   {editandoId ? 'Editar Perfume' : 'Panel de Administrador'}
                 </h2>
                 <p style={{ color: tema.muted }} className="text-xs">
-                  Tasa BCV automática, colores y catálogo de perfumes.
+                  Ajustes generales y catálogo.
                 </p>
               </div>
               <button
@@ -1468,14 +1467,77 @@ export default function App() {
               </button>
             </div>
 
-            <form onSubmit={guardarPerfumeAdmin} className="space-y-3 text-xs">
+            <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                  <DollarSign size={14} /> Tasa BCV ({origenTasa === 'auto' ? 'Automática' : 'Manual'})
+                </label>
+                <button
+                  type="button"
+                  onClick={() => consultarTasaBcvAutomatica(true)}
+                  disabled={actualizandoTasa}
+                  className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider font-bold text-white/80 hover:text-white"
+                >
+                  <RefreshCw size={12} className={actualizandoTasa ? 'animate-spin' : ''} />
+                  {actualizandoTasa ? 'Consultando...' : 'Sincronizar'}
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  value={tasaInput}
+                  onChange={(e) => setTasaInput(e.target.value)}
+                  style={{ backgroundColor: tema.bg }}
+                  className="flex-1 p-2.5 border border-white/15 text-white font-bold outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={guardarTasaBcvManual}
+                  style={{ backgroundColor: tema.accent, color: tema.bg }}
+                  className="px-4 font-extrabold uppercase tracking-wider"
+                >
+                  Guardar
+                </button>
+              </div>
+            </div>
+
+            <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2.5 text-xs">
+              <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                <Palette size={14} /> Tabla de Colores
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {TEMAS_DISPONIBLES.map((t) => {
+                  const activo = t.id === temaId
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => cambiarTemaVisual(t.id)}
+                      style={{
+                        backgroundColor: t.bg,
+                        borderColor: activo ? t.accent : 'rgba(255,255,255,0.15)',
+                      }}
+                      className="p-2.5 border text-left flex items-center justify-between transition-all"
+                    >
+                      <span className="text-[11px] font-semibold text-white truncate pr-2">{t.nombre}</span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        <span style={{ backgroundColor: t.bg }} className="w-4 h-4 rounded-full border border-white/30" />
+                        <span style={{ backgroundColor: t.accent }} className="w-4 h-4 rounded-full" />
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <form onSubmit={guardarPerfumeAdmin} className="space-y-3 text-xs border-t border-white/10 pt-4">
               <div className="flex items-center justify-between mb-2">
                 <p style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
                   <Tag size={13} /> {editandoId ? 'Modificando Perfume' : 'Agregar Nuevo Perfume'}
                 </p>
               </div>
 
-              {/* SECCIÓN DEL PEGADO MÁGICO */}
               <div style={{ backgroundColor: `${tema.accent}1A`, borderColor: `${tema.accent}4D` }} className="p-3 border space-y-2">
                  <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
                     <Wand2 size={14} /> Pegado Mágico (Desde Gemini)
@@ -1735,41 +1797,52 @@ export default function App() {
                 </button>
               </div>
             </form>
-            
-            <div className="border-t border-white/10 pt-4">
-               <div style={{ backgroundColor: tema.surface }} className="p-4 border border-white/10 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                    <DollarSign size={14} /> Tasa BCV ({origenTasa === 'auto' ? 'Automática' : 'Manual'})
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => consultarTasaBcvAutomatica(true)}
-                    disabled={actualizandoTasa}
-                    className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider font-bold text-white/80 hover:text-white"
-                  >
-                    <RefreshCw size={12} className={actualizandoTasa ? 'animate-spin' : ''} />
-                    {actualizandoTasa ? 'Consultando...' : 'Sincronizar BCV'}
-                  </button>
-                </div>
+
+            <div className="pt-4 border-t border-white/10 space-y-2 text-xs">
+              <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                <ImageIcon size={13} /> Imagen de Fondo de Portada
+              </label>
+              <div className="space-y-2">
                 <div className="flex gap-2">
                   <input
-                    type="number"
-                    step="0.01"
-                    value={tasaInput}
-                    onChange={(e) => setTasaInput(e.target.value)}
+                    type="text"
+                    placeholder="URL (Ej. /hero-bg.jpg)"
+                    value={heroBgUrl}
+                    onChange={(e) => setHeroBgUrl(e.target.value)}
                     style={{ backgroundColor: tema.bg }}
-                    className="flex-1 p-2.5 border border-white/15 text-white font-bold outline-none"
+                    className="flex-1 p-2 border border-white/15 text-white outline-none"
                   />
                   <button
                     type="button"
-                    onClick={guardarTasaBcvManual}
-                    style={{ backgroundColor: tema.accent, color: tema.bg }}
-                    className="px-4 font-extrabold uppercase tracking-wider"
+                    onClick={() => actualizarFondoHero(heroBgUrl)}
+                    className="px-3 bg-white/10 hover:bg-white/20 font-bold uppercase tracking-wider transition-colors"
                   >
-                    Guardar Manual
+                    Aplicar
                   </button>
                 </div>
+                <label 
+                  style={{ backgroundColor: tema.surface }}
+                  className="flex items-center justify-center gap-2 w-full p-2 border border-white/15 text-[11px] font-bold uppercase text-white/80 cursor-pointer hover:bg-white/10 transition-colors"
+                >
+                  Subir desde la PC / Celular
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const archivo = e.target.files?.[0]
+                      if (!archivo) return
+                      try {
+                        const dataUrl = await archivoAImagenComprimida(archivo, 1280, 0.8)
+                        setHeroBgUrl(dataUrl)
+                        await actualizarFondoHero(dataUrl)
+                        mostrarToast('Fondo cargado desde tu equipo')
+                      } catch {
+                        mostrarToast('Error cargando fondo')
+                      }
+                    }}
+                  />
+                </label>
               </div>
             </div>
 
