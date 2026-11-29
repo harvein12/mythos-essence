@@ -24,10 +24,12 @@ import {
   Wand2,
   Move,
 } from 'lucide-react'
-import { PERFUMES_INICIALES, type Perfume, type Presentacion } from './data/perfumes'
+// Eliminamos PERFUMES_INICIALES de la importación inicial para evitar el "parpadeo" de datos viejos
+import { type Perfume, type Presentacion } from './data/perfumes'
 
 export interface PresentacionExtendida extends Presentacion {
   precioOferta?: number
+  precioCompletoBs?: number
   mlBotella?: string
 }
 
@@ -47,6 +49,7 @@ interface FilaBotellaForm {
   ml: string
   precio: string
   oferta: string
+  completoBs: string
 }
 
 interface ItemBolsa {
@@ -54,6 +57,7 @@ interface ItemBolsa {
   perfume: PerfumeExtendido
   presentacion: PresentacionExtendida
   precioEfectivoUsd: number
+  precioEfectivoBs: number
   cantidad: number
 }
 
@@ -176,12 +180,15 @@ function archivoAImagenComprimida(file: File, maxAncho = 800, calidad = 0.78): P
   })
 }
 
-function formatearBs(montoUsd: number, tasaBcv: number): string {
-  const totalBs = montoUsd * tasaBcv
+function formatearMontoBs(totalBs: number): string {
   return `Bs. ${totalBs.toLocaleString('es-VE', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`
+}
+
+function formatearBs(montoUsd: number, tasaBcv: number): string {
+  return formatearMontoBs(montoUsd * tasaBcv)
 }
 
 function obtenerPrecioEfectivo(pr: PresentacionExtendida): number {
@@ -191,18 +198,33 @@ function obtenerPrecioEfectivo(pr: PresentacionExtendida): number {
   return pr.precio
 }
 
+function obtenerPrecioCompletoBs(pr: PresentacionExtendida, tasaBcv: number): number {
+  if (pr.precioCompletoBs && Number(pr.precioCompletoBs) > 0) {
+    return Number(pr.precioCompletoBs)
+  }
+  return pr.precio * tasaBcv
+}
+
+function esPresentacionFrasco(pr: PresentacionExtendida): boolean {
+  const txt = pr.ml.toLowerCase()
+  return txt.includes('frasco') || txt.includes('sellado') || txt.includes('completo') || txt.includes('100')
+}
+
+function obtenerEtiquetaFrasco(pr: PresentacionExtendida): string {
+  if (pr.mlBotella && pr.mlBotella.trim()) {
+    return `Frasco ${pr.mlBotella.trim().toUpperCase()}`
+  }
+  return pr.ml.replace(' Sellado', '')
+}
+
 function crearFilaBotellaVacia(mlInicial = ''): FilaBotellaForm {
   return {
     id: `botella-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     ml: mlInicial,
     precio: '',
     oferta: '',
+    completoBs: '',
   }
-}
-
-function esPresentacionFrasco(pr: PresentacionExtendida): boolean {
-  const txt = pr.ml.toLowerCase()
-  return txt.includes('frasco') || txt.includes('sellado') || txt.includes('completo') || txt.includes('100')
 }
 
 function estiloEncuadreImagen(enc?: EncuadreImagen) {
@@ -224,6 +246,8 @@ function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): Perfume
           mlBotella: pr?.mlBotella ? String(pr.mlBotella).trim().toUpperCase() : undefined,
           precio: Number(pr?.precio) || 5,
           precioOferta: pr?.precioOferta && Number(pr.precioOferta) > 0 ? Number(pr.precioOferta) : undefined,
+          precioCompletoBs:
+            pr?.precioCompletoBs && Number(pr.precioCompletoBs) > 0 ? Number(pr.precioCompletoBs) : undefined,
           disponible: pr?.disponible ?? true,
         }))
       : [{ ml: '5 ML', precio: 5, disponible: true }]
@@ -264,7 +288,10 @@ function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): Perfume
 }
 
 export default function App() {
-  const [catalogo, setCatalogo] = useState<PerfumeExtendido[]>(PERFUMES_INICIALES)
+  // Inicializar vacío para evitar mostrar datos falsos/viejos al cargar
+  const [catalogo, setCatalogo] = useState<PerfumeExtendido[]>([])
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(true)
+
   const [busqueda, setBusqueda] = useState('')
   const [familiaActiva, setFamiliaActiva] = useState<string>('Todas')
   const [generoActivo, setGeneroActivo] = useState<string>('Todos')
@@ -468,6 +495,9 @@ export default function App() {
           // Respaldo inicial
         }
       })
+      .finally(() => {
+        setCargandoCatalogo(false)
+      })
 
     fetch(`${FIREBASE_BASE_URL}/config.json`)
       .then((r) => r.json())
@@ -602,6 +632,7 @@ export default function App() {
           ml: bot.mlBotella || bot.ml.replace(/^Frasco\s+/i, ''),
           precio: String(bot.precio),
           oferta: bot.precioOferta ? String(bot.precioOferta) : '',
+          completoBs: bot.precioCompletoBs ? String(bot.precioCompletoBs) : '',
         })),
       )
     } else {
@@ -654,12 +685,13 @@ export default function App() {
           ? mlLimpio.toLowerCase().startsWith('frasco')
             ? mlLimpio
             : `Frasco ${mlLimpio}`
-          : 'Frasco'
+          : 'Frasco Sellado'
         presentaciones.push({
           ml: etiqueta,
           mlBotella: mlLimpio || undefined,
           precio: Number(fila.precio),
           precioOferta: Number(fila.oferta) > 0 ? Number(fila.oferta) : undefined,
+          precioCompletoBs: Number(fila.completoBs) > 0 ? Number(fila.completoBs) : undefined,
           disponible: true,
         })
       }
@@ -757,6 +789,7 @@ export default function App() {
 
   const agregarABolsa = (perfume: PerfumeExtendido, presentacion: PresentacionExtendida) => {
     const precioEfectivoUsd = obtenerPrecioEfectivo(presentacion)
+    const precioEfectivoBs = obtenerPrecioCompletoBs(presentacion, tasaBcv)
     const key = `${perfume.id}__${presentacion.ml}`
     setBolsa((prev) => {
       const existe = prev.find((i) => i.key === key)
@@ -765,7 +798,7 @@ export default function App() {
       }
       return [
         ...prev,
-        { key, perfume, presentacion, precioEfectivoUsd, cantidad: 1 },
+        { key, perfume, presentacion, precioEfectivoUsd, precioEfectivoBs, cantidad: 1 },
       ]
     })
     mostrarToast(`${perfume.nombre} (${presentacion.ml}) añadido`)
@@ -791,10 +824,10 @@ export default function App() {
     const lineas = bolsa.map((i) => {
       const tienePromo = Boolean(i.presentacion.precioOferta && i.presentacion.precioOferta > 0 && i.presentacion.precioOferta < i.presentacion.precio)
       const subUsd = i.precioEfectivoUsd * i.cantidad
-      const subBs = i.presentacion.precio * tasaBcv * i.cantidad
+      const subBs = i.precioEfectivoBs * i.cantidad
 
       if (tienePromo) {
-        return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — *Promo: $${subUsd.toFixed(2)} USD* (Precio ref. completo en Bs.: ${formatearMontoBs(subBs)})`
+        return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — *Promo: $${subUsd.toFixed(2)} USD* (Precio ref: ${formatearMontoBs(subBs)})`
       }
       return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — $${subUsd.toFixed(2)} USD (${formatearMontoBs(subBs)})`
     })
@@ -816,7 +849,7 @@ export default function App() {
     setPresSeleccionada(seguro.presentaciones[0] ?? null)
   }
 
-  const perfumeHero = catalogo[0] ?? PERFUMES_INICIALES[0]
+  const perfumeHero = catalogo[0]
 
   return (
     <div style={{ backgroundColor: tema.bg, color: tema.text }} className="min-h-screen transition-colors duration-300">
@@ -996,38 +1029,40 @@ export default function App() {
           </div>
 
           <div className="relative flex justify-center items-center py-4">
-            <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px]">
-              <div
-                style={{ borderColor: `${tema.accent}59` }}
-                className="absolute -inset-2.5 border translate-x-2 translate-y-2 pointer-events-none"
-              />
-              <button
-                type="button"
-                onClick={() => abrirDetalle(perfumeHero)}
-                style={{ borderColor: `${tema.accent}99`, backgroundColor: tema.card }}
-                className="w-full aspect-[4/3] relative overflow-hidden border shadow-[0_25px_65px_rgba(0,0,0,0.85)] block text-left group"
-              >
-                <img
-                  src={perfumeHero.imagenUrl}
-                  alt={perfumeHero.nombre}
-                  style={estiloEncuadreImagen(perfumeHero.encuadre)}
-                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-                />
+            {perfumeHero && (
+              <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px]">
                 <div
-                  style={{
-                    background: `linear-gradient(to top, ${tema.bg}E6 0%, ${tema.bg}80 45%, transparent 100%)`,
-                  }}
-                  className="absolute inset-x-0 bottom-0 px-4 py-3"
+                  style={{ borderColor: `${tema.accent}59` }}
+                  className="absolute -inset-2.5 border translate-x-2 translate-y-2 pointer-events-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => abrirDetalle(perfumeHero)}
+                  style={{ borderColor: `${tema.accent}99`, backgroundColor: tema.card }}
+                  className="w-full aspect-[4/3] relative overflow-hidden border shadow-[0_25px_65px_rgba(0,0,0,0.85)] block text-left group"
                 >
-                  <p style={{ color: tema.accent }} className="text-[10px] tracking-[0.22em] uppercase font-bold">
-                    {perfumeHero.marca}
-                  </p>
-                  <p className="font-serif-editorial text-xl sm:text-2xl text-white leading-tight">
-                    {perfumeHero.nombre}
-                  </p>
-                </div>
-              </button>
-            </div>
+                  <img
+                    src={perfumeHero.imagenUrl}
+                    alt={perfumeHero.nombre}
+                    style={estiloEncuadreImagen(perfumeHero.encuadre)}
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                  />
+                  <div
+                    style={{
+                      background: `linear-gradient(to top, ${tema.bg}E6 0%, ${tema.bg}80 45%, transparent 100%)`,
+                    }}
+                    className="absolute inset-x-0 bottom-0 px-4 py-3"
+                  >
+                    <p style={{ color: tema.accent }} className="text-[10px] tracking-[0.22em] uppercase font-bold">
+                      {perfumeHero.marca}
+                    </p>
+                    <p className="font-serif-editorial text-xl sm:text-2xl text-white leading-tight">
+                      {perfumeHero.nombre}
+                    </p>
+                  </div>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -1081,7 +1116,13 @@ export default function App() {
           ))}
         </div>
 
-        {filtrados.length === 0 ? (
+        {cargandoCatalogo ? (
+          <div style={{ backgroundColor: tema.surface }} className="py-16 text-center border border-white/10">
+            <p style={{ color: tema.muted }} className="text-sm">
+              Cargando catálogo...
+            </p>
+          </div>
+        ) : filtrados.length === 0 ? (
           <div style={{ backgroundColor: tema.surface }} className="py-16 text-center border border-white/10">
             <p style={{ color: tema.muted }} className="text-sm">
               No encontramos fragancias con ese filtro.
@@ -1167,12 +1208,12 @@ export default function App() {
                         const tienePromoDivisa = Boolean(pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio)
                         const valUsdPromo = pr.precioOferta || pr.precio
                         const valUsdNormal = pr.precio
-                        const valBsCompleto = formatearBs(pr.precio, tasaBcv)
+                        const valBsCompleto = pr.precioCompletoBs ? formatearMontoBs(pr.precioCompletoBs) : formatearBs(pr.precio, tasaBcv)
 
                         return (
                           <div key={pr.ml} className="flex items-center justify-between border-t border-white/10 pt-2 pb-1 text-xs">
                             <div className="flex-1">
-                              <span className="font-bold text-white block tracking-wider">{pr.ml.replace(' Sellado', '')}</span>
+                              <span className="font-bold text-white block tracking-wider">{obtenerEtiquetaFrasco(pr)}</span>
                               <span className="text-white/50 text-[10px] block mt-0.5">{valBsCompleto}</span>
                             </div>
                             <div className="text-right mr-3 flex flex-col items-end justify-center">
@@ -1446,7 +1487,7 @@ export default function App() {
                 bolsa.map((item) => {
                   const tienePromo = Boolean(item.presentacion.precioOferta && item.presentacion.precioOferta > 0 && item.presentacion.precioOferta < item.presentacion.precio)
                   const subUsd = item.precioEfectivoUsd * item.cantidad
-                  const subBs = item.presentacion.precio * tasaBcv * item.cantidad
+                  const subBs = item.precioEfectivoBs * item.cantidad
 
                   return (
                     <div key={item.key} style={{ backgroundColor: tema.surface }} className="flex gap-3 p-3 border border-white/10">
@@ -1462,7 +1503,7 @@ export default function App() {
                         </p>
                         <p className="font-serif-editorial text-lg leading-tight truncate">{item.perfume.nombre}</p>
                         <p style={{ color: tema.muted }} className="text-xs mt-0.5">
-                          {item.presentacion.ml} ·{' '}
+                          {obtenerEtiquetaFrasco(item.presentacion)} ·{' '}
                           {tienePromo
                             ? `Promo $${item.precioEfectivoUsd} (Ref: ${formatearMontoBs(subBs)})`
                             : `$${item.precioEfectivoUsd} (${formatearMontoBs(subBs)})`}
@@ -1988,14 +2029,14 @@ export default function App() {
 
               <div style={{ backgroundColor: tema.surface }} className="p-2.5 border border-white/10 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="font-bold text-white">Frasco / Botella Completa</p>
+                  <p className="font-bold text-white">Frascos Completos</p>
                   <button
                     type="button"
                     onClick={agregarFilaBotella}
                     style={{ color: tema.accent, borderColor: `${tema.accent}66` }}
                     className="px-2.5 py-1 border text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 hover:bg-white/10 transition-colors"
                   >
-                    <Plus size={12} /> Agregar otro ML
+                    <Plus size={12} /> Agregar Tamaño
                   </button>
                 </div>
 
@@ -2007,7 +2048,7 @@ export default function App() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] text-white/60 uppercase tracking-wider">
-                        Presentación #{idx + 1}
+                        Opción #{idx + 1}
                       </span>
                       {filasBotellas.length > 1 && (
                         <button
@@ -2020,7 +2061,7 @@ export default function App() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <label className="text-[10px] text-white/70 block">ML (Ej. 100 ML)</label>
                         <input
@@ -2054,6 +2095,18 @@ export default function App() {
                           onChange={(e) => actualizarFilaBotella(fila.id, 'oferta', e.target.value)}
                           style={{ backgroundColor: tema.surface }}
                           className="w-full p-2 border border-emerald-500/30 text-emerald-300 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-white/70 block">Completo Bs. (Opcional)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="Calculado auto"
+                          value={fila.completoBs}
+                          onChange={(e) => actualizarFilaBotella(fila.id, 'completoBs', e.target.value)}
+                          style={{ backgroundColor: tema.surface }}
+                          className="w-full p-2 border border-white/15 text-white outline-none"
                         />
                       </div>
                     </div>
