@@ -280,7 +280,7 @@ export default function App() {
     setTimeout(() => setToast(''), 2500)
   }
 
-  // Lógica de "Pegado Mágico" con JSON
+  // Lógica de "Pegado Mágico"
   const procesarPegadoMagico = (texto: string) => {
     setTextoMagico(texto)
     try {
@@ -297,7 +297,7 @@ export default function App() {
         setTextoMagico('')
       }
     } catch (e) {
-      // Si aún no es un JSON válido, no hacemos nada hasta que termine de pegarlo
+      // Si no es un JSON válido aún, no hacemos nada
     }
   }
 
@@ -391,9 +391,7 @@ export default function App() {
           }
         }
       })
-      .catch(() => {
-        // Usa configuración local
-      })
+      .catch(() => {})
       .finally(() => {
         consultarTasaBcvAutomatica(false)
       })
@@ -527,7 +525,7 @@ export default function App() {
     }
     if (Number(formPrecioBotella) > 0) {
       presentaciones.push({
-        ml: '100 ML Sellado',
+        ml: 'Frasco Sellado',
         precio: Number(formPrecioBotella),
         precioOferta: Number(formOfertaBotella) > 0 ? Number(formOfertaBotella) : undefined,
         disponible: true,
@@ -689,7 +687,7 @@ export default function App() {
         <div style={{ backgroundColor: tema.accent, color: tema.bg }} className="px-4 py-2 text-xs font-bold">
           <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 uppercase tracking-wider">
-              <ShieldCheck size={15} /> Modo Administrador · Tasa BCV: Bs. {tasaBcv.toFixed(2)}
+              <ShieldCheck size={15} /> Modo Administrador · BCV: Bs. {tasaBcv.toFixed(2)}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -701,7 +699,7 @@ export default function App() {
                 style={{ backgroundColor: tema.bg, color: tema.accent }}
                 className="px-3 py-1 uppercase tracking-wider text-[11px] font-extrabold"
               >
-                + Gestionar Catálogo / Precios / Colores
+                + Gestionar Catálogo / Precios
               </button>
               <button
                 type="button"
@@ -775,7 +773,7 @@ export default function App() {
                 autoFocus
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar por perfume, marca (Lattafa, Dior, Armaf) o nota (vainilla, oud)..."
+                placeholder="Buscar por perfume, marca (Lattafa, Dior) o nota..."
                 style={{ backgroundColor: tema.bg }}
                 className="w-full pl-10 pr-9 py-2.5 border border-white/15 text-sm outline-none"
               />
@@ -954,21 +952,13 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-white/10">
             {filtrados.map((p) => {
-              const presBase = p.presentaciones?.[0]
-              const tieneOferta =
-                presBase &&
-                presBase.precioOferta &&
-                presBase.precioOferta > 0 &&
-                presBase.precioOferta < presBase.precio
-              const precioActivoUsd = presBase ? obtenerPrecioEfectivo(presBase) : 0
-
               return (
                 <article
                   key={p.id}
                   style={{ backgroundColor: tema.card }}
-                  className="group border-r border-b border-white/10 flex flex-col justify-between transition-colors hover:brightness-110 relative"
+                  className="group border-r border-b border-white/10 flex flex-col transition-colors hover:brightness-110 relative"
                 >
                   {esAdmin && (
                     <div className="absolute top-2.5 right-2.5 z-20 flex gap-1">
@@ -993,98 +983,72 @@ export default function App() {
                     </div>
                   )}
 
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => abrirDetalle(p)}
-                      style={{ backgroundColor: tema.surface }}
-                      className="w-full aspect-[4/5] overflow-hidden relative block text-left"
+                  <button
+                    type="button"
+                    onClick={() => abrirDetalle(p)}
+                    style={{ backgroundColor: tema.surface }}
+                    className="w-full aspect-[4/5] overflow-hidden relative block text-left"
+                  >
+                    <img
+                      src={p.imagenUrl}
+                      alt={p.nombre}
+                      loading="lazy"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <span
+                      style={{ backgroundColor: `${tema.bg}CC`, color: tema.accent, borderColor: `${tema.accent}4D` }}
+                      className="absolute top-2.5 left-2.5 px-2 py-0.5 backdrop-blur-sm text-[10px] tracking-widest uppercase border"
                     >
-                      <img
-                        src={p.imagenUrl}
-                        alt={p.nombre}
-                        loading="lazy"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                      <span
-                        style={{ backgroundColor: `${tema.bg}CC`, color: tema.accent, borderColor: `${tema.accent}4D` }}
-                        className="absolute top-2.5 left-2.5 px-2 py-0.5 backdrop-blur-sm text-[10px] tracking-widest uppercase border"
-                      >
-                        {p.familia}
-                      </span>
+                      {p.familia}
+                    </span>
+                  </button>
 
-                      {tieneOferta && (
-                        <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 bg-emerald-500 text-black text-[10px] font-extrabold uppercase tracking-wider">
-                          Oferta Divisa
-                        </span>
-                      )}
+                  <div className="p-3.5 sm:p-4 flex-1 flex flex-col">
+                    <p style={{ color: tema.accent }} className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] font-semibold">
+                      {p.marca}
+                    </p>
+                    <button type="button" onClick={() => abrirDetalle(p)} className="text-left block mt-1 mb-4">
+                      <h3 className="text-lg sm:text-xl leading-snug font-medium group-hover:opacity-90 transition-opacity">
+                        {p.nombre}
+                      </h3>
                     </button>
 
-                    <div className="p-3.5 sm:p-4">
-                      <p style={{ color: tema.accent }} className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] font-semibold">
-                        {p.marca}
-                      </p>
-                      <button type="button" onClick={() => abrirDetalle(p)} className="text-left block mt-1">
-                        <h3 className="text-lg sm:text-xl leading-snug font-medium group-hover:opacity-90 transition-opacity">
-                          {p.nombre}
-                        </h3>
-                      </button>
+                    {/* NUEVO DISEÑO: LISTA DE PRECIOS INTEGRADA EN LA TARJETA */}
+                    <div className="mt-auto space-y-2">
+                      {(p.presentaciones || []).map((pr) => {
+                        const valUsd = obtenerPrecioEfectivo(pr);
+                        const valBs = formatearBs(valUsd, tasaBcv);
+                        const tieneOferta = pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio;
 
-                      {presBase && (
-                        <div className="mt-2.5 space-y-1">
-                          <div className="flex items-baseline gap-2 flex-wrap">
-                            {tieneOferta ? (
-                              <>
-                                <span className="text-base sm:text-lg font-extrabold text-emerald-400">
-                                  ${precioActivoUsd} <span className="text-[10px] font-semibold uppercase">Divisa</span>
-                                </span>
-                                <span className="text-xs line-through text-white/40">${presBase.precio}</span>
-                              </>
-                            ) : (
-                              <span style={{ color: tema.accent }} className="text-base sm:text-lg font-bold">
-                                ${presBase.precio} <span className="text-[10px] font-normal opacity-80">USD</span>
-                              </span>
-                            )}
-                            <span style={{ color: tema.muted }} className="text-[11px] uppercase tracking-wider">
-                              · {presBase.ml}
-                            </span>
+                        return (
+                          <div key={pr.ml} className="flex items-center justify-between border-t border-white/10 pt-2 pb-1 text-xs">
+                            <div className="flex-1">
+                              <span className="font-bold text-white block tracking-wider">{pr.ml.replace(' Sellado', '')}</span>
+                              <span className="text-white/50 text-[10px] block mt-0.5">{valBs}</span>
+                            </div>
+                            <div className="text-right mr-3 flex flex-col items-end justify-center">
+                              {tieneOferta ? (
+                                <>
+                                  <span className="text-emerald-400 font-extrabold text-[13px] block leading-none">${valUsd}</span>
+                                  <span className="text-white/40 line-through text-[9px] block mt-0.5">${pr.precio}</span>
+                                </>
+                              ) : (
+                                <span style={{ color: tema.accent }} className="font-bold text-[13px] block leading-none">${pr.precio}</span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => agregarABolsa(p, pr)}
+                              style={{ backgroundColor: `${tema.accent}1A`, borderColor: `${tema.accent}66` }}
+                              className="w-7 h-7 flex shrink-0 items-center justify-center rounded-full border hover:bg-white/10 transition-colors"
+                              title="Añadir a la bolsa"
+                            >
+                              <Plus size={14} style={{ color: tema.accent }} />
+                            </button>
                           </div>
-
-                          <div
-                            style={{ backgroundColor: `${tema.surface}`, borderColor: 'rgba(255,255,255,0.08)' }}
-                            className="px-2 py-1 border text-[11px] font-semibold tracking-wide text-white/90"
-                          >
-                            {formatearBs(precioActivoUsd, tasaBcv)}
-                          </div>
-                        </div>
-                      )}
-
-                      {(p.presentaciones?.length ?? 0) > 1 && (
-                        <p style={{ color: tema.muted }} className="text-[11px] mt-1.5 opacity-80">
-                          {p.presentaciones
-                            .slice(1)
-                            .map((pr) => `${pr.ml} · $${obtenerPrecioEfectivo(pr)}`)
-                            .join(' | ')}
-                        </p>
-                      )}
+                        )
+                      })}
                     </div>
-                  </div>
-
-                  <div className="p-3.5 sm:p-4 pt-0 flex gap-1.5">
-                    {(p.presentaciones || []).slice(0, 2).map((pr) => {
-                      const val = obtenerPrecioEfectivo(pr)
-                      return (
-                        <button
-                          key={pr.ml}
-                          type="button"
-                          onClick={() => agregarABolsa(p, pr)}
-                          style={{ backgroundColor: tema.accent, color: tema.bg }}
-                          className="flex-1 py-2.5 px-2 hover:opacity-90 text-[11px] font-extrabold uppercase tracking-wider transition-opacity truncate"
-                        >
-                          {pr.ml.replace(' Sellado', '')} · ${val}
-                        </button>
-                      )
-                    })}
                   </div>
                 </article>
               )
@@ -1270,7 +1234,7 @@ export default function App() {
             <div>
               <h3 className="text-2xl font-medium">Acceso a Administrador</h3>
               <p style={{ color: tema.muted }} className="text-xs mt-1">
-                Ingresa tu código para gestionar perfumes, precios en Bs./Divisa y colores.
+                Ingresa tu código para gestionar perfumes, precios y colores.
               </p>
             </div>
             <input
@@ -1459,40 +1423,6 @@ export default function App() {
                     ))}
                   </div>
                 </div>
-
-                <div className="mt-5">
-                  <p style={{ color: tema.muted }} className="text-[11px] uppercase tracking-widest mb-2">
-                    Elige presentación
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(perfumeDetalle.presentaciones || []).map((pr) => {
-                      const efectivo = obtenerPrecioEfectivo(pr)
-                      const esOferta = pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio
-                      return (
-                        <button
-                          key={pr.ml}
-                          type="button"
-                          onClick={() => setPresSeleccionada(pr)}
-                          style={
-                            presSeleccionada?.ml === pr.ml
-                              ? { borderColor: tema.accent, backgroundColor: `${tema.accent}26` }
-                              : {}
-                          }
-                          className="p-2.5 border border-white/15 text-left transition-colors"
-                        >
-                          <div className="text-xs font-bold">{pr.ml}</div>
-                          <div className="flex items-baseline gap-1.5 mt-0.5">
-                            <span style={{ color: esOferta ? '#34D399' : tema.accent }} className="text-sm font-extrabold">
-                              ${efectivo}
-                            </span>
-                            {esOferta && <span className="text-[10px] line-through opacity-50">${pr.precio}</span>}
-                          </div>
-                          <div className="text-[10px] text-white/80 mt-0.5">{formatearBs(efectivo, tasaBcv)}</div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
               </div>
 
               {presSeleccionada && (
@@ -1506,7 +1436,7 @@ export default function App() {
                   style={{ backgroundColor: tema.accent, color: tema.bg }}
                   className="w-full py-3.5 font-extrabold text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity"
                 >
-                  Añadir · ${obtenerPrecioEfectivo(presSeleccionada)} ({formatearBs(obtenerPrecioEfectivo(presSeleccionada), tasaBcv)})
+                  Añadir al carrito
                 </button>
               )}
             </div>
