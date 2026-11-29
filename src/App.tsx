@@ -65,6 +65,17 @@ const TEMAS_DISPONIBLES: TemaVisual[] = [
     muted: '#A5B4FC',
   },
   {
+    id: 'mystic-indigo-mono',
+    nombre: 'Índigo Místico Monocromático',
+    bg: '#0A0817',
+    surface: '#120F24',
+    card: '#0D0B1D',
+    accent: '#A5B4FC',
+    accentHover: '#C7D2FE',
+    text: '#F8FAFC',
+    muted: '#818CF8',
+  },
+  {
     id: 'amethyst-gold',
     nombre: 'Amatista Imperial & Oro Sol',
     bg: '#0D0614',
@@ -74,17 +85,6 @@ const TEMAS_DISPONIBLES: TemaVisual[] = [
     accentHover: '#FDE047',
     text: '#FAF5FF',
     muted: '#C4B5FD',
-  },
-  {
-    id: 'royal-violet-amber',
-    nombre: 'Violeta Real & Ámbar Mostaza',
-    bg: '#100818',
-    surface: '#1C0F29',
-    card: '#170C22',
-    accent: '#EAB308',
-    accentHover: '#F59E0B',
-    text: '#FDFBF7',
-    muted: '#B8A8C8',
   },
   {
     id: 'night-grape-oldgold',
@@ -97,17 +97,6 @@ const TEMAS_DISPONIBLES: TemaVisual[] = [
     text: '#F5F3FF',
     muted: '#D8B4FE',
   },
-  {
-    id: 'midnight-champagne',
-    nombre: 'Azul Noche & Bronce Clásico',
-    bg: '#070B14',
-    surface: '#0A101F',
-    card: '#090E1A',
-    accent: '#C9A66B',
-    accentHover: '#D8B87E',
-    text: '#F4F1EA',
-    muted: '#A3ACBE',
-  },
 ]
 
 const WHATSAPP_NUMERO = '584142381017'
@@ -115,8 +104,7 @@ const FIREBASE_BASE_URL = 'https://perfumesvip-3a1d1-default-rtdb.firebaseio.com
 const DOLAR_BCV_API_URL = 'https://ve.dolarapi.com/v1/dolares/oficial'
 const ADMIN_PIN = '2026'
 
-const HERO_BG_DEFAULT =
-  'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=1600&q=80'
+const HERO_BG_DEFAULT = '/hero-bg.jpg'
 
 const FAMILIAS: { nombre: Perfume['familia']; desc: string; notas: string }[] = [
   { nombre: 'Cítrica', desc: 'Frescura luminosa y limpia', notas: 'Bergamota · Mandarina · Neroli' },
@@ -144,6 +132,33 @@ const FAQS = [
     a: 'Contamos con entrega personal / delivery en Caracas y envíos nacionales asegurados por ZOOM, Tealca y MRW.',
   },
 ]
+
+// Función para comprimir imágenes subidas por el usuario
+function archivoAImagenComprimida(file: File, maxAncho = 800, calidad = 0.78): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('Formato de imagen no válido'))
+      img.onload = () => {
+        const escala = Math.min(1, maxAncho / img.width)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * escala)
+        canvas.height = Math.round(img.height * escala)
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(String(reader.result || ''))
+          return
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', calidad))
+      }
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+  })
+}
 
 function formatearBs(montoUsd: number, tasaBcv: number): string {
   const totalBs = montoUsd * tasaBcv
@@ -814,28 +829,34 @@ export default function App() {
           </div>
 
           <div className="relative flex justify-center items-center py-4">
-            <div className="relative z-10">
+            <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px]">
               <div
                 style={{ borderColor: `${tema.accent}59` }}
-                className="absolute -inset-3 border translate-x-2.5 translate-y-2.5 pointer-events-none"
+                className="absolute -inset-2.5 border translate-x-2 translate-y-2 pointer-events-none"
               />
               <button
                 type="button"
                 onClick={() => abrirDetalle(perfumeHero)}
                 style={{ borderColor: `${tema.accent}99`, backgroundColor: tema.card }}
-                className="w-64 sm:w-80 aspect-[4/5] relative overflow-hidden border shadow-[0_25px_65px_rgba(0,0,0,0.9)] block text-left"
+                className="w-full aspect-[4/3] relative overflow-hidden border shadow-[0_25px_65px_rgba(0,0,0,0.85)] block text-left group"
               >
-                <img src={perfumeHero.imagenUrl} alt={perfumeHero.nombre} className="w-full h-full object-cover" />
+                <img
+                  src={perfumeHero.imagenUrl}
+                  alt={perfumeHero.nombre}
+                  className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
+                />
                 <div
                   style={{
-                    background: `linear-gradient(to top, ${tema.bg}, ${tema.bg}D9, transparent)`,
+                    background: `linear-gradient(to top, ${tema.bg}E6 0%, ${tema.bg}80 45%, transparent 100%)`,
                   }}
-                  className="absolute inset-x-0 bottom-0 p-4"
+                  className="absolute inset-x-0 bottom-0 px-4 py-3"
                 >
                   <p style={{ color: tema.accent }} className="text-[10px] tracking-[0.22em] uppercase font-bold">
                     {perfumeHero.marca}
                   </p>
-                  <p className="font-serif-editorial text-2xl text-white">{perfumeHero.nombre}</p>
+                  <p className="font-serif-editorial text-xl sm:text-2xl text-white leading-tight">
+                    {perfumeHero.nombre}
+                  </p>
                 </div>
               </button>
             </div>
@@ -1595,16 +1616,33 @@ export default function App() {
 
               <div>
                 <label style={{ color: tema.muted }} className="block mb-1">
-                  URL de la Imagen *
+                  Imagen del Perfume (URL o Subir desde tu equipo) *
                 </label>
                 <input
                   required
-                  type="url"
-                  placeholder="https://..."
+                  type="text"
+                  placeholder="https://... o sube una foto abajo"
                   value={formImagenUrl}
                   onChange={(e) => setFormImagenUrl(e.target.value)}
                   style={{ backgroundColor: tema.bg }}
-                  className="w-full p-2.5 border border-white/15 text-white outline-none"
+                  className="w-full p-2.5 border border-white/15 text-white outline-none mb-2"
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={async (e) => {
+                    const archivo = e.target.files?.[0]
+                    if (!archivo) return
+                    try {
+                      const dataUrl = await archivoAImagenComprimida(archivo)
+                      setFormImagenUrl(dataUrl)
+                      mostrarToast('Imagen cargada y optimizada')
+                    } catch {
+                      mostrarToast('Error procesando imagen')
+                    }
+                  }}
+                  style={{ backgroundColor: tema.surface }}
+                  className="w-full p-2 border border-white/15 text-[11px] text-white/80 file:mr-3 file:py-1.5 file:px-3 file:border-0 file:text-[11px] file:font-bold file:uppercase file:bg-white/15 file:text-white hover:file:bg-white/25 cursor-pointer"
                 />
               </div>
 
@@ -1774,23 +1812,44 @@ export default function App() {
 
             <div className="pt-4 border-t border-white/10 space-y-2 text-xs">
               <label style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
-                <ImageIcon size={13} /> URL Imagen de Fondo de Portada
+                <ImageIcon size={13} /> Imagen de Fondo de Portada
               </label>
-              <div className="flex gap-2">
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="URL (Ej. /hero-bg.jpg)"
+                    value={heroBgUrl}
+                    onChange={(e) => setHeroBgUrl(e.target.value)}
+                    style={{ backgroundColor: tema.bg }}
+                    className="flex-1 p-2 border border-white/15 text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => actualizarFondoHero(heroBgUrl)}
+                    className="px-3 bg-white/10 hover:bg-white/20 font-bold uppercase tracking-wider transition-colors"
+                  >
+                    Aplicar
+                  </button>
+                </div>
                 <input
-                  type="text"
-                  value={heroBgUrl}
-                  onChange={(e) => setHeroBgUrl(e.target.value)}
-                  style={{ backgroundColor: tema.bg }}
-                  className="flex-1 p-2 border border-white/15 text-white outline-none"
+                  type="file"
+                  accept="image/*"
+                  onChange={async (e) => {
+                    const archivo = e.target.files?.[0]
+                    if (!archivo) return
+                    try {
+                      const dataUrl = await archivoAImagenComprimida(archivo, 1280, 0.8)
+                      setHeroBgUrl(dataUrl)
+                      await actualizarFondoHero(dataUrl)
+                      mostrarToast('Fondo cargado desde tu equipo')
+                    } catch {
+                      mostrarToast('Error cargando fondo')
+                    }
+                  }}
+                  style={{ backgroundColor: tema.surface }}
+                  className="w-full p-2 border border-white/15 text-[11px] text-white/80 file:mr-3 file:py-1.5 file:px-3 file:border-0 file:text-[11px] file:font-bold file:uppercase file:bg-white/15 file:text-white hover:file:bg-white/25 cursor-pointer"
                 />
-                <button
-                  type="button"
-                  onClick={() => actualizarFondoHero(heroBgUrl)}
-                  className="px-3 bg-white/10 hover:bg-white/20 font-bold uppercase tracking-wider transition-colors"
-                >
-                  Aplicar
-                </button>
               </div>
             </div>
 
