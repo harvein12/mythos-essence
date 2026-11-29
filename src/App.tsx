@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import {
   Menu,
   Search,
@@ -22,6 +22,7 @@ import {
   Tag,
   RefreshCw,
   Wand2,
+  Move,
 } from 'lucide-react'
 import { PERFUMES_INICIALES, type Perfume, type Presentacion } from './data/perfumes'
 
@@ -185,7 +186,7 @@ function obtenerPrecioEfectivo(pr: PresentacionExtendida): number {
 function estiloEncuadreImagen(enc?: EncuadreImagen) {
   const x = Number.isFinite(Number(enc?.posX)) ? Number(enc?.posX) : 50
   const y = Number.isFinite(Number(enc?.posY)) ? Number(enc?.posY) : 50
-  const z = Number.isFinite(Number(enc?.zoom)) ? Math.min(1.6, Math.max(1, Number(enc?.zoom))) : 1
+  const z = Number.isFinite(Number(enc?.zoom)) ? Math.min(1.8, Math.max(1, Number(enc?.zoom))) : 1
   return {
     objectPosition: `${x}% ${y}%`,
     transform: z !== 1 ? `scale(${z})` : undefined,
@@ -233,7 +234,7 @@ function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): Perfume
       posX: Number.isFinite(Number(raw.encuadre?.posX)) ? Number(raw.encuadre?.posX) : 50,
       posY: Number.isFinite(Number(raw.encuadre?.posY)) ? Number(raw.encuadre?.posY) : 50,
       zoom: Number.isFinite(Number(raw.encuadre?.zoom))
-        ? Math.min(1.6, Math.max(1, Number(raw.encuadre?.zoom)))
+        ? Math.min(1.8, Math.max(1, Number(raw.encuadre?.zoom)))
         : 1,
     },
   }
@@ -302,10 +303,47 @@ export default function App() {
   const [guardandoAdmin, setGuardandoAdmin] = useState(false)
 
   const [textoMagico, setTextoMagico] = useState('')
+  const arrastreRef = useRef<{ activo: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    activo: false,
+    startX: 0,
+    startY: 0,
+    origX: 50,
+    origY: 50,
+  })
 
   const mostrarToast = (msg: string) => {
     setToast(msg)
     setTimeout(() => setToast(''), 2500)
+  }
+
+  const iniciarArrastreEncuadre = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    arrastreRef.current = {
+      activo: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: formPosX,
+      origY: formPosY,
+    }
+  }
+
+  const moverArrastreEncuadre = (e: PointerEvent<HTMLDivElement>) => {
+    if (!arrastreRef.current.activo) return
+    const dx = e.clientX - arrastreRef.current.startX
+    const dy = e.clientY - arrastreRef.current.startY
+    const nextX = Math.min(100, Math.max(0, Math.round(arrastreRef.current.origX - dx * 0.35)))
+    const nextY = Math.min(100, Math.max(0, Math.round(arrastreRef.current.origY - dy * 0.35)))
+    setFormPosX(nextX)
+    setFormPosY(nextY)
+  }
+
+  const terminarArrastreEncuadre = (e: PointerEvent<HTMLDivElement>) => {
+    if (arrastreRef.current.activo) {
+      arrastreRef.current.activo = false
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    }
   }
 
   const procesarPegadoMagico = (texto: string) => {
@@ -696,7 +734,17 @@ export default function App() {
   const enviarPedidoWhatsApp = () => {
     if (bolsa.length === 0) return
     const lineas = bolsa.map((i) => {
+      const tienePromoDivisa = Boolean(
+        i.presentacion.precioOferta &&
+          i.presentacion.precioOferta > 0 &&
+          i.presentacion.precioOferta < i.presentacion.precio,
+      )
       const subUsd = i.precioEfectivoUsd * i.cantidad
+      if (tienePromoDivisa) {
+        return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — *Promo Divisa: $${subUsd.toFixed(
+          2,
+        )} USD* (Precio completo en Bs.: ${formatearBs(i.presentacion.precio * i.cantidad, tasaBcv)})`
+      }
       return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — $${subUsd.toFixed(
         2,
       )} (${formatearBs(subUsd, tasaBcv)})`
@@ -707,7 +755,6 @@ export default function App() {
       ...lineas,
       '',
       `*Total Divisa:* $${totalBolsaUsd.toFixed(2)} USD`,
-      `*Total Bolívares (Tasa ${tasaBcv.toFixed(2)}):* ${formatearBs(totalBolsaUsd, tasaBcv)}`,
       '¿Me confirman disponibilidad y métodos de pago?',
     ].join('\n')
 
@@ -1068,20 +1115,26 @@ export default function App() {
 
                     <div className="mt-auto space-y-2">
                       {(p.presentaciones || []).map((pr) => {
+                        const tienePromoDivisa = Boolean(
+                          pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio,
+                        )
                         const valUsd = obtenerPrecioEfectivo(pr)
-                        const valBs = formatearBs(valUsd, tasaBcv)
-                        const tieneOferta = Boolean(pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio)
+                        const valBsCompleto = formatearBs(pr.precio, tasaBcv)
 
                         return (
                           <div key={pr.ml} className="flex items-center justify-between border-t border-white/10 pt-2 pb-1 text-xs">
                             <div className="flex-1">
                               <span className="font-bold text-white block tracking-wider">{pr.ml.replace(' Sellado', '')}</span>
-                              <span className="text-white/50 text-[10px] block mt-0.5">{valBs}</span>
+                              <span className="text-white/50 text-[10px] block mt-0.5">
+                                {tienePromoDivisa ? `Completo: ${valBsCompleto}` : valBsCompleto}
+                              </span>
                             </div>
                             <div className="text-right mr-3 flex flex-col items-end justify-center">
-                              {tieneOferta ? (
+                              {tienePromoDivisa ? (
                                 <>
-                                  <span className="text-emerald-400 font-extrabold text-[13px] block leading-none">${valUsd}</span>
+                                  <span className="text-emerald-400 font-extrabold text-[13px] block leading-none">
+                                    Promo ${valUsd}
+                                  </span>
                                   <span className="text-white/40 line-through text-[9px] block mt-0.5">${pr.precio}</span>
                                 </>
                               ) : (
@@ -1347,7 +1400,13 @@ export default function App() {
                 </div>
               ) : (
                 bolsa.map((item) => {
+                  const tienePromoDivisa = Boolean(
+                    item.presentacion.precioOferta &&
+                      item.presentacion.precioOferta > 0 &&
+                      item.presentacion.precioOferta < item.presentacion.precio,
+                  )
                   const subUsd = item.precioEfectivoUsd * item.cantidad
+                  const subBsCompleto = item.presentacion.precio * item.cantidad
                   return (
                     <div key={item.key} style={{ backgroundColor: tema.surface }} className="flex gap-3 p-3 border border-white/10">
                       <img
@@ -1362,7 +1421,10 @@ export default function App() {
                         </p>
                         <p className="font-serif-editorial text-lg leading-tight truncate">{item.perfume.nombre}</p>
                         <p style={{ color: tema.muted }} className="text-xs mt-0.5">
-                          {item.presentacion.ml} · ${item.precioEfectivoUsd} c/u ({formatearBs(subUsd, tasaBcv)})
+                          {item.presentacion.ml} ·{' '}
+                          {tienePromoDivisa
+                            ? `Promo $${item.precioEfectivoUsd} USD c/u (Completo: ${formatearBs(subBsCompleto, tasaBcv)})`
+                            : `$${item.precioEfectivoUsd} c/u (${formatearBs(subUsd, tasaBcv)})`}
                         </p>
 
                         <div className="flex items-center justify-between mt-2.5">
@@ -1402,8 +1464,13 @@ export default function App() {
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
-                  <span style={{ color: tema.muted }}>Total Bolívares (Tasa {tasaBcv.toFixed(2)})</span>
-                  <span className="font-bold text-white">{formatearBs(totalBolsaUsd, tasaBcv)}</span>
+                  <span style={{ color: tema.muted }}>Referencia Precio Completo en Bs.</span>
+                  <span className="font-bold text-white">
+                    {formatearBs(
+                      bolsa.reduce((sum, i) => sum + i.presentacion.precio * i.cantidad, 0),
+                      tasaBcv,
+                    )}
+                  </span>
                 </div>
 
                 <button
@@ -1687,10 +1754,10 @@ export default function App() {
                 </div>
               </div>
 
-              <div style={{ backgroundColor: tema.surface }} className="p-3 border border-white/10 space-y-2.5">
+              <div style={{ backgroundColor: tema.surface }} className="p-3 border border-white/10 space-y-3">
                 <div className="flex items-center justify-between">
-                  <p style={{ color: tema.accent }} className="text-[11px] uppercase tracking-widest font-bold">
-                    Encuadre Libre de la Imagen
+                  <p style={{ color: tema.accent }} className="flex items-center gap-1.5 text-[11px] uppercase tracking-widest font-bold">
+                    <Move size={13} /> Mover Foto Libremente (Arrastra o Ajusta)
                   </p>
                   <button
                     type="button"
@@ -1704,6 +1771,28 @@ export default function App() {
                     Centrar
                   </button>
                 </div>
+
+                {formImagenUrl && (
+                  <div
+                    onPointerDown={iniciarArrastreEncuadre}
+                    onPointerMove={moverArrastreEncuadre}
+                    onPointerUp={terminarArrastreEncuadre}
+                    onPointerCancel={terminarArrastreEncuadre}
+                    style={{ backgroundColor: tema.bg }}
+                    className="w-full h-44 border border-white/15 overflow-hidden relative cursor-grab active:cursor-grabbing select-none touch-none"
+                  >
+                    <img
+                      src={formImagenUrl}
+                      alt="Vista previa de encuadre"
+                      draggable={false}
+                      style={estiloEncuadreImagen({ posX: formPosX, posY: formPosY, zoom: formZoom })}
+                      className="w-full h-full object-cover pointer-events-none"
+                    />
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-black/75 text-[10px] text-white/90">
+                      Arrastra la foto · X: {formPosX}% · Y: {formPosY}% · Zoom: {formZoom.toFixed(2)}x
+                    </span>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
@@ -1733,7 +1822,7 @@ export default function App() {
                     <input
                       type="range"
                       min={1}
-                      max={1.6}
+                      max={1.8}
                       step={0.05}
                       value={formZoom}
                       onChange={(e) => setFormZoom(Number(e.target.value))}
@@ -1808,7 +1897,7 @@ export default function App() {
                   <p className="font-bold text-white">5 ML (Decant)</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     <div>
-                      <label className="text-[10px] text-white/60 block">Regular ($)</label>
+                      <label className="text-[10px] text-white/60 block">Precio Completo ($)</label>
                       <input
                         type="number"
                         step="0.5"
@@ -1819,7 +1908,7 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-emerald-400 block">Oferta Divisa</label>
+                      <label className="text-[10px] text-emerald-400 block">Promo Solo Divisa ($)</label>
                       <input
                         type="number"
                         step="0.5"
@@ -1837,7 +1926,7 @@ export default function App() {
                   <p className="font-bold text-white">10 ML (Decant)</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     <div>
-                      <label className="text-[10px] text-white/60 block">Regular ($)</label>
+                      <label className="text-[10px] text-white/60 block">Precio Completo ($)</label>
                       <input
                         type="number"
                         step="0.5"
@@ -1848,7 +1937,7 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-emerald-400 block">Oferta Divisa</label>
+                      <label className="text-[10px] text-emerald-400 block">Promo Solo Divisa ($)</label>
                       <input
                         type="number"
                         step="0.5"
@@ -1867,7 +1956,7 @@ export default function App() {
                 <p className="font-bold text-white">Frasco Completo Sellado (Opcional)</p>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-white/60 block">Precio Regular ($)</label>
+                    <label className="text-[10px] text-white/60 block">Precio Completo ($)</label>
                     <input
                       type="number"
                       step="1"
@@ -1879,7 +1968,7 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-emerald-400 block">Oferta Divisa ($)</label>
+                    <label className="text-[10px] text-emerald-400 block">Promo Solo Divisa ($)</label>
                     <input
                       type="number"
                       step="1"
