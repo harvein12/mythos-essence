@@ -42,6 +42,14 @@ export interface PerfumeExtendido extends Omit<Perfume, 'presentaciones'> {
   encuadre?: EncuadreImagen
 }
 
+interface FilaBotellaForm {
+  id: string
+  ml: string
+  precio: string
+  oferta: string
+  completoBs: string
+}
+
 interface ItemBolsa {
   key: string
   perfume: PerfumeExtendido
@@ -201,6 +209,16 @@ function esPresentacionFrasco(pr: PresentacionExtendida): boolean {
   return txt.includes('frasco') || txt.includes('sellado') || txt.includes('completo') || txt.includes('100')
 }
 
+function crearFilaBotellaVacia(mlInicial = ''): FilaBotellaForm {
+  return {
+    id: `botella-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    ml: mlInicial,
+    precio: '',
+    oferta: '',
+    completoBs: '',
+  }
+}
+
 function estiloEncuadreImagen(enc?: EncuadreImagen) {
   const x = Number.isFinite(Number(enc?.posX)) ? Number(enc?.posX) : 50
   const y = Number.isFinite(Number(enc?.posY)) ? Number(enc?.posY) : 50
@@ -315,9 +333,7 @@ export default function App() {
   const [formOferta5, setFormOferta5] = useState('')
   const [formPrecio10, setFormPrecio10] = useState('9')
   const [formOferta10, setFormOferta10] = useState('')
-  const [formPrecioBotella, setFormPrecioBotella] = useState('')
-  const [formOfertaBotella, setFormOfertaBotella] = useState('')
-  const [formPrecioCompletoBsBotella, setFormPrecioCompletoBsBotella] = useState('')
+  const [filasBotellas, setFilasBotellas] = useState<FilaBotellaForm[]>([crearFilaBotellaVacia('100 ML')])
   const [formPosX, setFormPosX] = useState(50)
   const [formPosY, setFormPosY] = useState(50)
   const [formZoom, setFormZoom] = useState(1)
@@ -568,9 +584,7 @@ export default function App() {
     setFormOferta5('')
     setFormPrecio10('9')
     setFormOferta10('')
-    setFormPrecioBotella('')
-    setFormOfertaBotella('')
-    setFormPrecioCompletoBsBotella('')
+    setFilasBotellas([crearFilaBotellaVacia('100 ML')])
     setFormPosX(50)
     setFormPosY(50)
     setFormZoom(1)
@@ -589,19 +603,43 @@ export default function App() {
 
     const p5 = p.presentaciones.find((x) => x.ml.includes('5'))
     const p10 = p.presentaciones.find((x) => x.ml.includes('10 ') || x.ml === '10 ML')
-    const pBot = p.presentaciones.find((x) => esPresentacionFrasco(x))
+    const pBots = p.presentaciones.filter((x) => esPresentacionFrasco(x))
 
     setFormPrecio5(p5 ? String(p5.precio) : '')
     setFormOferta5(p5?.precioOferta ? String(p5.precioOferta) : '')
     setFormPrecio10(p10 ? String(p10.precio) : '')
     setFormOferta10(p10?.precioOferta ? String(p10.precioOferta) : '')
-    setFormPrecioBotella(pBot ? String(pBot.precio) : '')
-    setFormOfertaBotella(pBot?.precioOferta ? String(pBot.precioOferta) : '')
-    setFormPrecioCompletoBsBotella(pBot?.precioCompletoBs ? String(pBot.precioCompletoBs) : '')
+
+    if (pBots.length > 0) {
+      setFilasBotellas(
+        pBots.map((bot, idx) => ({
+          id: `botella-edit-${idx}-${Date.now()}`,
+          ml: bot.ml.replace(/^Frasco\s+/i, ''),
+          precio: String(bot.precio),
+          oferta: bot.precioOferta ? String(bot.precioOferta) : '',
+          completoBs: bot.precioCompletoBs ? String(bot.precioCompletoBs) : '',
+        })),
+      )
+    } else {
+      setFilasBotellas([crearFilaBotellaVacia('100 ML')])
+    }
+
     setFormPosX(p.encuadre?.posX ?? 50)
     setFormPosY(p.encuadre?.posY ?? 50)
     setFormZoom(p.encuadre?.zoom ?? 1)
     setPanelAdminAbierto(true)
+  }
+
+  const actualizarFilaBotella = (id: string, campo: keyof Omit<FilaBotellaForm, 'id'>, valor: string) => {
+    setFilasBotellas((prev) => prev.map((f) => (f.id === id ? { ...f, [campo]: valor } : f)))
+  }
+
+  const agregarFilaBotella = () => {
+    setFilasBotellas((prev) => [...prev, crearFilaBotellaVacia('')])
+  }
+
+  const eliminarFilaBotella = (id: string) => {
+    setFilasBotellas((prev) => (prev.length <= 1 ? [crearFilaBotellaVacia('100 ML')] : prev.filter((f) => f.id !== id)))
   }
 
   const guardarPerfumeAdmin = async (e: FormEvent) => {
@@ -625,15 +663,22 @@ export default function App() {
         disponible: true,
       })
     }
-    if (Number(formPrecioBotella) > 0) {
-      presentaciones.push({
-        ml: 'Frasco Sellado',
-        precio: Number(formPrecioBotella),
-        precioOferta: Number(formOfertaBotella) > 0 ? Number(formOfertaBotella) : undefined,
-        precioCompletoBs:
-          Number(formPrecioCompletoBsBotella) > 0 ? Number(formPrecioCompletoBsBotella) : undefined,
-        disponible: true,
-      })
+    for (const fila of filasBotellas) {
+      if (Number(fila.precio) > 0) {
+        const mlLimpio = fila.ml.trim().toUpperCase()
+        const etiqueta = mlLimpio
+          ? mlLimpio.toLowerCase().startsWith('frasco')
+            ? mlLimpio
+            : `Frasco ${mlLimpio}`
+          : 'Frasco Sellado'
+        presentaciones.push({
+          ml: etiqueta,
+          precio: Number(fila.precio),
+          precioOferta: Number(fila.oferta) > 0 ? Number(fila.oferta) : undefined,
+          precioCompletoBs: Number(fila.completoBs) > 0 ? Number(fila.completoBs) : undefined,
+          disponible: true,
+        })
+      }
     }
 
     const notasParsed = formSubtitulo
@@ -1167,7 +1212,9 @@ export default function App() {
                         if (esFrasco) {
                           return (
                             <div key={pr.ml} className="border-t border-white/10 pt-2 pb-1 text-xs space-y-1.5">
-                              <span className="font-bold text-white block tracking-wider">Frasco Completo</span>
+                              <span className="font-bold text-white block tracking-wider">
+                                {pr.ml.replace(' Sellado', '')}
+                              </span>
 
                               <div className="flex items-center justify-between gap-2">
                                 <div>
@@ -1188,9 +1235,12 @@ export default function App() {
                                 <button
                                   type="button"
                                   onClick={() => agregarABolsa(p, pr, 'divisa')}
-                                  style={{ backgroundColor: `${tema.accent}1A`, borderColor: `${tema.accent}66` }}
+                                  style={{
+                                    backgroundColor: `${tema.accent}1A`,
+                                    borderColor: `${tema.accent}66`,
+                                    color: tema.accent,
+                                  }}
                                   className="px-2 h-6 flex shrink-0 items-center gap-1 rounded-full border hover:bg-white/10 transition-colors text-[10px] font-bold"
-                                  style={{ color: tema.accent }}
                                   title="Añadir opción en divisa"
                                 >
                                   <Plus size={12} /> USD
@@ -2041,46 +2091,91 @@ export default function App() {
                 </div>
               </div>
 
-              <div style={{ backgroundColor: tema.surface }} className="p-2.5 border border-white/10 space-y-2">
-                <p className="font-bold text-white">Frasco Completo Sellado (2 Opciones)</p>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[10px] text-white/60 block">Base Divisa ($)</label>
-                    <input
-                      type="number"
-                      step="1"
-                      placeholder="Ej. 40"
-                      value={formPrecioBotella}
-                      onChange={(e) => setFormPrecioBotella(e.target.value)}
-                      style={{ backgroundColor: tema.bg }}
-                      className="w-full p-2 border border-white/15 text-white outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-emerald-400 block">Desc. Divisa ($)</label>
-                    <input
-                      type="number"
-                      step="1"
-                      placeholder="Ej. 30"
-                      value={formOfertaBotella}
-                      onChange={(e) => setFormOfertaBotella(e.target.value)}
-                      style={{ backgroundColor: tema.bg }}
-                      className="w-full p-2 border border-emerald-500/30 text-emerald-300 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] text-white/70 block">Completo Bs. (Auto si vacío)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="Ej. 36800"
-                      value={formPrecioCompletoBsBotella}
-                      onChange={(e) => setFormPrecioCompletoBsBotella(e.target.value)}
-                      style={{ backgroundColor: tema.bg }}
-                      className="w-full p-2 border border-white/15 text-white outline-none"
-                    />
-                  </div>
+              <div style={{ backgroundColor: tema.surface }} className="p-2.5 border border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-white">Frasco / Botella Completa</p>
+                  <button
+                    type="button"
+                    onClick={agregarFilaBotella}
+                    style={{ color: tema.accent, borderColor: `${tema.accent}66` }}
+                    className="px-2.5 py-1 border text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 hover:bg-white/10 transition-colors"
+                  >
+                    <Plus size={12} /> Agregar otro ML
+                  </button>
                 </div>
+
+                {filasBotellas.map((fila, idx) => (
+                  <div
+                    key={fila.id}
+                    style={{ backgroundColor: tema.bg }}
+                    className="p-2 border border-white/10 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-white/60 uppercase tracking-wider">
+                        Presentación #{idx + 1}
+                      </span>
+                      {filasBotellas.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => eliminarFilaBotella(fila.id)}
+                          className="text-red-400 hover:text-red-300 text-[10px] inline-flex items-center gap-1"
+                        >
+                          <Trash2 size={11} /> Quitar
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div>
+                        <label className="text-[10px] text-white/70 block">ML</label>
+                        <input
+                          type="text"
+                          placeholder="Ej. 100 ML"
+                          value={fila.ml}
+                          onChange={(e) => actualizarFilaBotella(fila.id, 'ml', e.target.value)}
+                          style={{ backgroundColor: tema.surface }}
+                          className="w-full p-2 border border-white/15 text-white outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-white/60 block">Base Divisa ($)</label>
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder="Ej. 40"
+                          value={fila.precio}
+                          onChange={(e) => actualizarFilaBotella(fila.id, 'precio', e.target.value)}
+                          style={{ backgroundColor: tema.surface }}
+                          className="w-full p-2 border border-white/15 text-white outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-emerald-400 block">Oferta Divisa ($)</label>
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder="Ej. 30"
+                          value={fila.oferta}
+                          onChange={(e) => actualizarFilaBotella(fila.id, 'oferta', e.target.value)}
+                          style={{ backgroundColor: tema.surface }}
+                          className="w-full p-2 border border-emerald-500/30 text-emerald-300 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-white/70 block">Completo Bs.</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="Auto si vacío"
+                          value={fila.completoBs}
+                          onChange={(e) => actualizarFilaBotella(fila.id, 'completoBs', e.target.value)}
+                          style={{ backgroundColor: tema.surface }}
+                          className="w-full p-2 border border-white/15 text-white outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
 
               <div className="flex gap-2 pt-1">
