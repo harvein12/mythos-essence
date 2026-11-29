@@ -297,7 +297,7 @@ export default function App() {
         setTextoMagico('')
       }
     } catch (e) {
-      // Si no es un JSON válido aún, no hacemos nada
+      // Silencioso
     }
   }
 
@@ -368,7 +368,7 @@ export default function App() {
             }
           }
         } catch {
-          // Respaldo por defecto
+          // Respaldo
         }
       })
 
@@ -408,7 +408,7 @@ export default function App() {
         body: JSON.stringify(limpio),
       })
     } catch {
-      // Mantiene respaldo local
+      // Mantiene local
     }
   }
 
@@ -993,7 +993,7 @@ export default function App() {
                       src={p.imagenUrl}
                       alt={p.nombre}
                       loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                     />
                     <span
                       style={{ backgroundColor: `${tema.bg}CC`, color: tema.accent, borderColor: `${tema.accent}4D` }}
@@ -1295,7 +1295,7 @@ export default function App() {
                   const subUsd = item.precioEfectivoUsd * item.cantidad
                   return (
                     <div key={item.key} style={{ backgroundColor: tema.surface }} className="flex gap-3 p-3 border border-white/10">
-                      <img src={item.perfume.imagenUrl} alt="" className="w-16 h-20 object-cover bg-black" />
+                      <img src={item.perfume.imagenUrl} alt="" className="w-16 h-20 object-cover object-center bg-black" />
                       <div className="flex-1 min-w-0">
                         <p style={{ color: tema.accent }} className="text-[10px] uppercase tracking-widest">
                           {item.perfume.marca}
@@ -1372,8 +1372,12 @@ export default function App() {
               <X size={18} />
             </button>
 
-            <div style={{ backgroundColor: tema.surface }} className="aspect-square md:aspect-auto">
-              <img src={perfumeDetalle.imagenUrl} alt={perfumeDetalle.nombre} className="w-full h-full object-cover" />
+            <div style={{ backgroundColor: tema.surface }} className="aspect-square md:aspect-auto flex items-center justify-center">
+              <img 
+                src={perfumeDetalle.imagenUrl} 
+                alt={perfumeDetalle.nombre} 
+                className="w-full h-full object-cover object-center" 
+              />
             </div>
 
             <div className="p-6 flex flex-col justify-between space-y-5">
@@ -1433,7 +1437,7 @@ export default function App() {
                     setBolsaAbierta(true)
                   }}
                   style={{ backgroundColor: tema.accent, color: tema.bg }}
-                  className="w-full py-3.5 font-extrabold text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity"
+                  className="w-full py-3.5 font-extrabold text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity mt-4"
                 >
                   Añadir al carrito
                 </button>
@@ -1698,7 +1702,7 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-emerald-400 block">Oferta ($)</label>
+                      <label className="text-[10px] text-emerald-400 block">Oferta Divisa</label>
                       <input
                         type="number"
                         step="0.5"
@@ -1727,7 +1731,7 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-emerald-400 block">Oferta ($)</label>
+                      <label className="text-[10px] text-emerald-400 block">Oferta Divisa</label>
                       <input
                         type="number"
                         step="0.5"
