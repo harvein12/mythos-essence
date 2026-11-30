@@ -1021,10 +1021,6 @@ export default function App() {
               <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px] mx-auto aspect-[4/3] bg-white/5 animate-pulse border border-white/10" />
             ) : perfumeHero ? (
               <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px] mx-auto">
-                <div
-                  style={{ borderColor: `${tema.accent}59` }}
-                  className="absolute -inset-2.5 border translate-x-2 translate-y-2 pointer-events-none"
-                />
                 <button
                   type="button"
                   onClick={() => abrirDetalle(perfumeHero)}
@@ -1132,13 +1128,13 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {filtrados.map((p) => {
               return (
                 <article
                   key={p.id}
                   style={{ backgroundColor: tema.card }}
-                  className="group border-r border-b border-white/10 flex flex-col transition-colors hover:brightness-110 relative"
+                  className="group border border-white/10 flex flex-col transition-colors hover:brightness-110 relative"
                 >
                   {esAdmin && (
                     <div className="absolute top-2.5 right-2.5 z-20 flex gap-1">
@@ -1167,7 +1163,7 @@ export default function App() {
                     type="button"
                     onClick={() => abrirDetalle(p)}
                     style={{ backgroundColor: tema.surface }}
-                    className="w-full aspect-[4/5] overflow-hidden relative block text-left"
+                    className="w-full aspect-[4/5] overflow-hidden relative block text-left border-b border-white/10"
                   >
                     <img
                       src={p.imagenUrl}
