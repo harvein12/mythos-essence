@@ -276,8 +276,6 @@ function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): Perfume
 }
 
 export default function App() {
-  // Inicializamos el catálogo completamente VACÍO.
-  // Esto evita que salga el perfume inicial viejo mientras Firebase carga los datos reales.
   const [catalogo, setCatalogo] = useState<PerfumeExtendido[]>([])
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true)
 
@@ -1020,9 +1018,9 @@ export default function App() {
 
           <div className="relative flex justify-center items-center py-4">
             {cargandoCatalogo ? (
-              <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px] aspect-[4/3] bg-white/5 animate-pulse border border-white/10" />
+              <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px] mx-auto aspect-[4/3] bg-white/5 animate-pulse border border-white/10" />
             ) : perfumeHero ? (
-              <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px]">
+              <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px] mx-auto">
                 <div
                   style={{ borderColor: `${tema.accent}59` }}
                   className="absolute -inset-2.5 border translate-x-2 translate-y-2 pointer-events-none"
