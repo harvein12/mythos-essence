@@ -24,7 +24,6 @@ import {
   Wand2,
   Move,
 } from 'lucide-react'
-// Eliminamos PERFUMES_INICIALES de la importación inicial para evitar el "parpadeo" de datos viejos
 import { type Perfume, type Presentacion } from './data/perfumes'
 
 export interface PresentacionExtendida extends Presentacion {
@@ -57,7 +56,7 @@ interface ItemBolsa {
   perfume: PerfumeExtendido
   presentacion: PresentacionExtendida
   precioEfectivoUsd: number
-  precioEfectivoBs: number
+  precioCompletoBs: number
   cantidad: number
 }
 
@@ -187,22 +186,11 @@ function formatearMontoBs(totalBs: number): string {
   })}`
 }
 
-function formatearBs(montoUsd: number, tasaBcv: number): string {
-  return formatearMontoBs(montoUsd * tasaBcv)
-}
-
 function obtenerPrecioEfectivo(pr: PresentacionExtendida): number {
   if (pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio) {
     return pr.precioOferta
   }
   return pr.precio
-}
-
-function obtenerPrecioCompletoBs(pr: PresentacionExtendida, tasaBcv: number): number {
-  if (pr.precioCompletoBs && Number(pr.precioCompletoBs) > 0) {
-    return Number(pr.precioCompletoBs)
-  }
-  return pr.precio * tasaBcv
 }
 
 function esPresentacionFrasco(pr: PresentacionExtendida): boolean {
@@ -288,7 +276,8 @@ function normalizarPerfume(raw: Partial<PerfumeExtendido>, idx: number): Perfume
 }
 
 export default function App() {
-  // Inicializar vacío para evitar mostrar datos falsos/viejos al cargar
+  // Inicializamos el catálogo completamente VACÍO.
+  // Esto evita que salga el perfume inicial viejo mientras Firebase carga los datos reales.
   const [catalogo, setCatalogo] = useState<PerfumeExtendido[]>([])
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true)
 
@@ -470,6 +459,7 @@ export default function App() {
   }
 
   useEffect(() => {
+    setCargandoCatalogo(true)
     fetch(`${FIREBASE_BASE_URL}/catalogo.json`)
       .then((r) => r.json())
       .then((data) => {
@@ -789,7 +779,7 @@ export default function App() {
 
   const agregarABolsa = (perfume: PerfumeExtendido, presentacion: PresentacionExtendida) => {
     const precioEfectivoUsd = obtenerPrecioEfectivo(presentacion)
-    const precioEfectivoBs = obtenerPrecioCompletoBs(presentacion, tasaBcv)
+    const precioCompletoBs = presentacion.precioCompletoBs ? presentacion.precioCompletoBs : presentacion.precio * tasaBcv
     const key = `${perfume.id}__${presentacion.ml}`
     setBolsa((prev) => {
       const existe = prev.find((i) => i.key === key)
@@ -798,7 +788,7 @@ export default function App() {
       }
       return [
         ...prev,
-        { key, perfume, presentacion, precioEfectivoUsd, precioEfectivoBs, cantidad: 1 },
+        { key, perfume, presentacion, precioEfectivoUsd, precioCompletoBs, cantidad: 1 },
       ]
     })
     mostrarToast(`${perfume.nombre} (${presentacion.ml}) añadido`)
@@ -824,7 +814,7 @@ export default function App() {
     const lineas = bolsa.map((i) => {
       const tienePromo = Boolean(i.presentacion.precioOferta && i.presentacion.precioOferta > 0 && i.presentacion.precioOferta < i.presentacion.precio)
       const subUsd = i.precioEfectivoUsd * i.cantidad
-      const subBs = i.precioEfectivoBs * i.cantidad
+      const subBs = i.precioCompletoBs * i.cantidad
 
       if (tienePromo) {
         return `• *${i.cantidad}x* ${i.perfume.marca} - ${i.perfume.nombre} (${i.presentacion.ml}) — *Promo: $${subUsd.toFixed(2)} USD* (Precio ref: ${formatearMontoBs(subBs)})`
@@ -1029,7 +1019,9 @@ export default function App() {
           </div>
 
           <div className="relative flex justify-center items-center py-4">
-            {perfumeHero && (
+            {cargandoCatalogo ? (
+              <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px] aspect-[4/3] bg-white/5 animate-pulse border border-white/10" />
+            ) : perfumeHero ? (
               <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px]">
                 <div
                   style={{ borderColor: `${tema.accent}59` }}
@@ -1062,7 +1054,7 @@ export default function App() {
                   </div>
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       </section>
@@ -1118,6 +1110,7 @@ export default function App() {
 
         {cargandoCatalogo ? (
           <div style={{ backgroundColor: tema.surface }} className="py-16 text-center border border-white/10">
+            <RefreshCw size={24} className="mx-auto mb-3 animate-spin text-white/50" />
             <p style={{ color: tema.muted }} className="text-sm">
               Cargando catálogo...
             </p>
@@ -1208,12 +1201,15 @@ export default function App() {
                         const tienePromoDivisa = Boolean(pr.precioOferta && pr.precioOferta > 0 && pr.precioOferta < pr.precio)
                         const valUsdPromo = pr.precioOferta || pr.precio
                         const valUsdNormal = pr.precio
-                        const valBsCompleto = pr.precioCompletoBs ? formatearMontoBs(pr.precioCompletoBs) : formatearBs(pr.precio, tasaBcv)
+                        const precioCompletoBsMonto = pr.precioCompletoBs ? pr.precioCompletoBs : pr.precio * tasaBcv
+                        const valBsCompleto = formatearMontoBs(precioCompletoBsMonto)
 
                         return (
                           <div key={pr.ml} className="flex items-center justify-between border-t border-white/10 pt-2 pb-1 text-xs">
                             <div className="flex-1">
-                              <span className="font-bold text-white block tracking-wider">{obtenerEtiquetaFrasco(pr)}</span>
+                              <span className="font-bold text-white block tracking-wider">
+                                {obtenerEtiquetaFrasco(pr)}
+                              </span>
                               <span className="text-white/50 text-[10px] block mt-0.5">{valBsCompleto}</span>
                             </div>
                             <div className="text-right mr-3 flex flex-col items-end justify-center">
@@ -1487,7 +1483,7 @@ export default function App() {
                 bolsa.map((item) => {
                   const tienePromo = Boolean(item.presentacion.precioOferta && item.presentacion.precioOferta > 0 && item.presentacion.precioOferta < item.presentacion.precio)
                   const subUsd = item.precioEfectivoUsd * item.cantidad
-                  const subBs = item.precioEfectivoBs * item.cantidad
+                  const subBs = item.precioCompletoBs * item.cantidad
 
                   return (
                     <div key={item.key} style={{ backgroundColor: tema.surface }} className="flex gap-3 p-3 border border-white/10">
@@ -1505,8 +1501,8 @@ export default function App() {
                         <p style={{ color: tema.muted }} className="text-xs mt-0.5">
                           {obtenerEtiquetaFrasco(item.presentacion)} ·{' '}
                           {tienePromo
-                            ? `Promo $${item.precioEfectivoUsd} (Ref: ${formatearMontoBs(subBs)})`
-                            : `$${item.precioEfectivoUsd} (${formatearMontoBs(subBs)})`}
+                            ? `Promo $${subUsd.toFixed(2)} (Ref: ${formatearMontoBs(subBs)})`
+                            : `$${subUsd.toFixed(2)} (${formatearMontoBs(subBs)})`}
                         </p>
 
                         <div className="flex items-center justify-between mt-2.5">
