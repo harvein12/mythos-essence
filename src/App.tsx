@@ -119,7 +119,7 @@ const TEMAS_DISPONIBLES: TemaVisual[] = [
   },
 ]
 
-const WHATSAPP_NUMERO = '584142381017'
+const WHATSAPP_NUMERO = '584241485031'
 const FIREBASE_BASE_URL = 'https://perfumesvip-3a1d1-default-rtdb.firebaseio.com/mythos_essence_v3'
 const DOLAR_BCV_API_URL = 'https://ve.dolarapi.com/v1/dolares/oficial'
 const ADMIN_PIN = '2026'
